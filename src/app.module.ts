@@ -1,6 +1,6 @@
 import { DynamicModule, Injectable, Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import { Configuracion, CONFIGURACION } from './config/entorno';
-import { GraphqlModule } from './graphql/graphql.module';
+import { GraphqlWebModule } from './graphql/graphql-web.module';
 import { LimitesModule } from './limites/limites.module';
 import { NucleoModule } from './nucleo/nucleo.module';
 import { SaludModule } from './salud/salud.module';
@@ -17,6 +17,28 @@ export class CicloObservabilidad implements OnApplicationShutdown {
 }
 
 /**
+ * Lo que todos los módulos ven sin importarlo: la configuración ya validada y la observabilidad.
+ * Es global y NO importa nada: `include` de cada superficie GraphQL recorre los imports de los
+ * módulos que incluye (y los globales están en los imports de todos), así que un módulo global que
+ * importara una superficie metería sus resolvers en el esquema de la otra.
+ */
+@Module({})
+export class GlobalesModule {
+  static registrar(configuracion: Configuracion, observabilidad: Observabilidad): DynamicModule {
+    return {
+      module: GlobalesModule,
+      global: true,
+      providers: [
+        { provide: CONFIGURACION, useValue: configuracion },
+        { provide: OBSERVABILIDAD, useValue: observabilidad },
+        CicloObservabilidad,
+      ],
+      exports: [CONFIGURACION, OBSERVABILIDAD],
+    };
+  }
+}
+
+/**
  * Raíz de la aplicación. Recibe la configuración ya validada (en `main.ts` sale de
  * `process.env`; las pruebas pasan la suya), así que ningún módulo lee `process.env`.
  */
@@ -25,20 +47,14 @@ export class AppModule {
   static registrar(configuracion: Configuracion, observabilidad: Observabilidad): DynamicModule {
     return {
       module: AppModule,
-      global: true,
       imports: [
+        GlobalesModule.registrar(configuracion, observabilidad),
         LimitesModule,
         NucleoModule,
         // BFF_SURFACES: una superficie apagada no tiene módulo, así que su ruta responde 404
-        ...(configuracion.superficies.includes('web') ? [GraphqlModule] : []),
+        ...(configuracion.superficies.includes('web') ? [GraphqlWebModule] : []),
         SaludModule,
       ],
-      providers: [
-        { provide: CONFIGURACION, useValue: configuracion },
-        { provide: OBSERVABILIDAD, useValue: observabilidad },
-        CicloObservabilidad,
-      ],
-      exports: [CONFIGURACION, OBSERVABILIDAD],
     };
   }
 }
