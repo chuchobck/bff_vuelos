@@ -17,11 +17,22 @@ export interface Respuesta {
   };
 }
 
-/** POST /graphql con JSON. La huella va por defecto: searchFlights la exige. */
+/** La ruta de la superficie móvil. */
+export const RUTA_MOVIL = '/graphql/mobile';
+
+/**
+ * POST /graphql con JSON (o a `ruta`: la superficie móvil es /graphql/mobile). La huella va por
+ * defecto: searchFlights la exige.
+ */
 export async function consultar(
   servidor: Server,
   query: string,
-  opciones: { variables?: object; headers?: Record<string, string>; sinHuella?: boolean } = {},
+  opciones: {
+    variables?: object;
+    headers?: Record<string, string>;
+    sinHuella?: boolean;
+    ruta?: string;
+  } = {},
 ): Promise<Respuesta> {
   const cabeceras: Record<string, string> = {
     'content-type': 'application/json',
@@ -29,7 +40,7 @@ export async function consultar(
     ...opciones.headers,
   };
   const r = await request(servidor)
-    .post('/graphql')
+    .post(opciones.ruta ?? '/graphql')
     .set(cabeceras)
     .send({ query, variables: opciones.variables });
   return { status: r.status, headers: r.headers as Record<string, string>, body: r.body };

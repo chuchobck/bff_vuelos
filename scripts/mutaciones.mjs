@@ -27,6 +27,14 @@ const SPANS = 'test/spans-graphql.spec.ts';
 const TRAZAS = 'test/trazas.spec.ts';
 const ESCANEO = 'test/escaneo-observabilidad.spec.ts';
 const METRICAS_BFF_PRUEBA = 'test/metricas-bff.spec.ts';
+const APP_MODULE = 'src/app.module.ts';
+const ENTORNO = 'src/config/entorno.ts';
+const PLUGIN_LIMITES = 'src/graphql/plugin-limites.ts';
+const PROTECCION_HTTP = 'src/graphql/proteccion-http.ts';
+const OPCIONES_APOLLO = 'src/graphql/opciones-apollo.ts';
+const ESQUEMA_MOVIL = 'src/graphql/schema.movil.graphql';
+const RESOLVER_MOVIL = 'src/graphql/movil/consultas-movil.resolver.ts';
+const SUPERFICIES_PRUEBA = 'test/superficies.spec.ts';
 
 /** nombre, cambios por archivo [{ archivo, cambios: [buscar, reemplazar] }], prueba y filtro (-t) que debe fallar. */
 const MUTACIONES = [
@@ -196,6 +204,228 @@ const MUTACIONES = [
     ],
     prueba: METRICAS_BFF_PRUEBA,
     filtro: 'mil códigos inventados',
+  },
+  // --- las de la fase F3a (superficie móvil) ---------------------------------------------------
+  {
+    nombre: 'orden-superficies: la web se registra antes que la móvil y atiende /graphql/mobile',
+    archivos: [
+      {
+        archivo: APP_MODULE,
+        cambios: [
+          [
+            "        ...(configuracion.superficies.includes('mobile') ? [GraphqlMovilModule] : []),\n        ...(configuracion.superficies.includes('web') ? [GraphqlWebModule] : []),\n",
+            "        ...(configuracion.superficies.includes('web') ? [GraphqlWebModule] : []),\n        ...(configuracion.superficies.includes('mobile') ? [GraphqlMovilModule] : []),\n",
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'el esquema móvil solo tiene',
+  },
+  {
+    nombre: 'movil-apagada-sin-404: con BFF_SURFACES=web, /graphql/mobile lo atiende la web',
+    archivos: [
+      {
+        archivo: CONFIGURAR,
+        cambios: [['    app.use(RUTAS_SUPERFICIE.mobile, noEncontrado);\n', '']],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'BFF_SURFACES=web /graphql/mobile',
+  },
+  {
+    nombre: 'pila-web-en-movil: los middlewares de la web también corren en /graphql/mobile',
+    archivos: [
+      {
+        archivo: CONFIGURAR,
+        cambios: [['esSubarbolMovil(req) ? next() : pila(req, res, next)', 'pila(req, res, next)']],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'agotar el límite global en la móvil',
+  },
+  {
+    nombre: 'limite-op-compartido: el contador por operación no lleva la superficie',
+    archivos: [
+      {
+        archivo: PLUGIN_LIMITES,
+        cambios: [['clave: `op|${superficie}|${campo}|${ip}`,', 'clave: `op|${campo}|${ip}`,']],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'agotar searchFlights en la web no frena a la móvil',
+  },
+  {
+    nombre: 'limite-global-compartido: el contador global no lleva la superficie',
+    archivos: [
+      {
+        archivo: PROTECCION_HTTP,
+        cambios: [
+          [
+            "`global|${superficie}|${req.ip ?? 'desconocida'}`,",
+            "`global|${req.ip ?? 'desconocida'}`,",
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'agotar el límite global en la móvil',
+  },
+  {
+    nombre: 'superficie-desconocida-aceptada: BFF_SURFACES ignora los valores que no conoce',
+    archivos: [
+      {
+        archivo: ENTORNO,
+        cambios: [
+          [
+            '  if (!elementos.every((e) => (SUPERFICIES as readonly string[]).includes(e))) return undefined;\n',
+            '',
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'no arranca y el mensaje nombra la variable',
+  },
+  {
+    nombre: 'plantilla-movil: /graphql/mobile no es una plantilla de ruta (span __unmatched__)',
+    archivos: [
+      {
+        archivo: MIDDLEWARE,
+        cambios: [['[...Object.values(RUTAS_SUPERFICIE), ', '[RUTAS_SUPERFICIE.web, ']],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'nunca la ruta pedida',
+  },
+  {
+    nombre: 'etiqueta-superficie-libre: la etiqueta surface no sale de un conjunto cerrado',
+    archivos: [
+      {
+        archivo: METRICAS_BFF,
+        cambios: [
+          [
+            "typeof superficie === 'string' && (SUPERFICIES as readonly string[]).includes(superficie)\n          ? superficie\n          : OTRO,",
+            "'web',",
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'separan las superficies',
+  },
+  {
+    nombre: 'introspeccion-movil: la móvil deja la introspección encendida en production',
+    archivos: [
+      {
+        archivo: OPCIONES_APOLLO,
+        cambios: [
+          [
+            '    introspection: configuracion.introspeccion,',
+            "    introspection: superficie === 'mobile' || configuracion.introspeccion,",
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'la introspección está apagada',
+  },
+  {
+    nombre: 'profundidad-movil: la móvil no limita la profundidad',
+    archivos: [
+      {
+        archivo: OPCIONES_APOLLO,
+        cambios: [
+          [
+            '    validationRules: [reglaProfundidadMaxima()],',
+            "    validationRules: superficie === 'mobile' ? [] : [reglaProfundidadMaxima()],",
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: '9 niveles es QUERY_TOO_DEEP',
+  },
+  {
+    nombre: 'lotes-movil: la móvil acepta lotes (ni la pila ni Apollo los rechazan)',
+    archivos: [
+      {
+        archivo: CONFIGURAR,
+        cambios: [
+          ['  pila.use(rechazarLotes);', "  if (superficie === 'web') pila.use(rechazarLotes);"],
+        ],
+      },
+      {
+        archivo: OPCIONES_APOLLO,
+        cambios: [
+          [
+            '    allowBatchedHttpRequests: false,',
+            "    allowBatchedHttpRequests: superficie === 'mobile',",
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'un lote de operaciones',
+  },
+  {
+    nombre: 'csrf-movil: la móvil apaga la protección CSRF de Apollo',
+    archivos: [
+      {
+        archivo: OPCIONES_APOLLO,
+        cambios: [['    csrfPrevention: true,', "    csrfPrevention: superficie !== 'mobile',"]],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'protección CSRF',
+  },
+  {
+    nombre: 'seatmap-en-movil: el esquema móvil publica seatMap',
+    archivos: [
+      {
+        archivo: ESQUEMA_MOVIL,
+        cambios: [
+          [
+            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n}',
+            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n  seatMap(offerId: ID!, segmentId: ID!): FlightStatusDetail\n}',
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'el esquema móvil solo tiene',
+  },
+  {
+    nombre: 'huella-movil: la búsqueda móvil va al core sin exigir la huella',
+    archivos: [
+      {
+        archivo: RESOLVER_MOVIL,
+        cambios: [
+          [
+            '    return buscarVuelos(input, contexto);',
+            '    return contexto.nucleo.buscarVuelos(input);',
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'exige la huella también en la móvil',
+  },
+  {
+    nombre: 'error-interno-movil: la móvil deja pasar el detalle del core en un 500',
+    archivos: [
+      {
+        archivo: OPCIONES_APOLLO,
+        cambios: [
+          [
+            '    formatError: formatearError,',
+            "    formatError: superficie === 'mobile' ? (f) => f : formatearError,",
+          ],
+        ],
+      },
+    ],
+    prueba: SUPERFICIES_PRUEBA,
+    filtro: 'sale genérico, sin el detalle',
   },
 ];
 
