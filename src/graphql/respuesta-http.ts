@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { observacionDe } from '../telemetria/observacion';
+import { superficieDe } from './superficies';
 import { requestIdDe } from './trazabilidad';
 
 /**
@@ -17,8 +18,11 @@ export function responderErrorGraphQL(
     retryAfter?: number;
   },
 ): void {
-  // Lo que se rechaza antes de Apollo también cuenta en graphql_errors_total
-  observacionDe(res)?.bff.error(error.code);
+  // Lo que se rechaza antes de Apollo también cuenta en graphql_errors_total y en
+  // graphql_requests_total, con la superficie que fijó el primer middleware de su ruta
+  const bff = observacionDe(res)?.bff;
+  bff?.error(error.code);
+  bff?.peticion(superficieDe(res), true);
   if (error.retryAfter !== undefined) res.setHeader('Retry-After', String(error.retryAfter));
   res.status(status).json({
     errors: [

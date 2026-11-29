@@ -1,4 +1,5 @@
 import { Counter, Histogram, Registry } from 'prom-client';
+import { SUPERFICIES } from '../config/entorno';
 import { CODIGOS } from '../graphql/errores';
 import { campoRaizSeguro, OTRO } from './atributos-bff';
 
@@ -25,15 +26,26 @@ export const CUBETAS_LLAMADAS_AL_CORE = [0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 50, 10
 
 /**
  * Las métricas propias del BFF, en el mismo Registry que las del estándar. Todas con etiquetas
- * acotadas (regla de cardinalidad de docs/OBSERVABILIDAD.md): un campo del esquema o `__other__`, un
- * código de la lista cerrada o `__other__`. Ni nombres de operación, ni alias, ni ids.
+ * acotadas (regla de cardinalidad de docs/OBSERVABILIDAD.md): una superficie (web | mobile), un
+ * resultado (ok | error), un campo del esquema o `__other__`, un código de la lista cerrada o
+ * `__other__`. Ni nombres de operación, ni alias, ni ids. `graphql_root_fields_total`,
+ * `graphql_errors_total` y `bff_core_calls_per_query` suman las dos superficies (son las de antes
+ * de que hubiera dos); la superficie se separa con `graphql_requests_total` y la `route` de
+ * `http_server_requests_total`.
  */
 export class MetricasBff {
+  readonly peticiones: Counter<'surface' | 'outcome'>;
   readonly camposRaiz: Counter<'field'>;
   readonly errores: Counter<'code'>;
   readonly llamadasPorConsulta: Histogram;
 
   constructor(registro: Registry) {
+    this.peticiones = new Counter({
+      name: 'graphql_requests_total',
+      help: 'Respuestas GraphQL por superficie (web | mobile) y resultado (ok | error), también las rechazadas antes de Apollo',
+      labelNames: ['surface', 'outcome'] as const,
+      registers: [registro],
+    });
     this.camposRaiz = new Counter({
       name: 'graphql_root_fields_total',
       help: 'Campos raíz ejecutados (solo los del esquema; el resto, __other__)',
@@ -51,6 +63,17 @@ export class MetricasBff {
       help: 'Llamadas reales al core que hizo cada consulta (después del DataLoader)',
       buckets: CUBETAS_LLAMADAS_AL_CORE,
       registers: [registro],
+    });
+  }
+
+  /** Una respuesta GraphQL de la superficie: `error` si lleva al menos un error. */
+  peticion(superficie: unknown, conError: boolean): void {
+    this.peticiones.inc({
+      surface:
+        typeof superficie === 'string' && (SUPERFICIES as readonly string[]).includes(superficie)
+          ? superficie
+          : OTRO,
+      outcome: conError ? 'error' : 'ok',
     });
   }
 

@@ -1,5 +1,6 @@
 import { SpanKind, trace } from '@opentelemetry/api';
 import { NextFunction, Request, Response } from 'express';
+import { RUTAS_SUPERFICIE } from '../graphql/superficies';
 import { middlewareRequestId, requestIdDe } from '../graphql/trazabilidad';
 import { metodoNormalizado } from '../observabilidad/atributos';
 import { tracestateAcotado } from '../observabilidad/traceparent';
@@ -12,9 +13,10 @@ export const CABECERA_TRACE_ID = 'X-Trace-Id';
 /**
  * Las únicas rutas del BFF: no hay parámetros en la ruta, así que la "plantilla" es la ruta misma.
  * Cualquier otra (un 404, un escaneo, una URL inventada) es `__unmatched__`: ni la ruta pedida ni
- * la query llegan nunca a un span, una métrica o un log.
+ * la query llegan nunca a un span, una métrica o un log. Cada superficie GraphQL es su plantilla
+ * (`/graphql`, `/graphql/mobile`), esté encendida o no: una apagada responde 404 con su plantilla.
  */
-const PLANTILLAS = new Set(['/graphql', '/health', '/health/ready']);
+const PLANTILLAS = new Set([...Object.values(RUTAS_SUPERFICIE), '/health', '/health/ready']);
 
 /** La plantilla de la ruta pedida, o undefined (→ `__unmatched__`). Ignora la query, mayúsculas y la barra final. */
 export function plantillaDeRuta(url: string): string | undefined {

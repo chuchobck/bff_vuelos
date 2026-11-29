@@ -64,7 +64,7 @@ export function opcionesApollo(
     plugins: [
       new PluginAcceso(),
       // Antes del límite: el span de la operación cubre también lo que el límite rechaza
-      new PluginObservabilidad(observabilidad),
+      new PluginObservabilidad(observabilidad, superficie),
       new PluginLimites(limitador, configuracion, superficie),
     ],
     // Profundidad máxima 8 (ver profundidad.ts)
