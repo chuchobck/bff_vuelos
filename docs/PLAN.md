@@ -179,6 +179,15 @@ una ventana) y el escalar `Date` rechazaba los años menores a 100 (`Date.UTC` l
 - **Desplegar en Render** y correr `scripts/smoke.sh` contra el despliegue (`docs/DEPLOY.md`).
 - **gRPC sin TLS** (`createInsecure`), igual que el core: solo en red privada; la fase Azure pide TLS o mTLS.
 - **El límite de peticiones es por proceso.** Con varias instancias del BFF se multiplica.
+- **Varios usuarios móviles detrás de una IP de operadora (CGNAT).** Las operadoras móviles suelen
+  sacar a muchos clientes por la misma IP pública, y el límite de `/graphql/mobile` es por IP (global
+  100/min, `searchFlights` 20/min, `flightStatus` 60/min): unos pocos usuarios activos en la misma
+  antena pueden agotar el cupo de todos. Los contadores de la superficie móvil son aparte de los de
+  la web (`global|mobile|<ip>`, `op|mobile|<campo>|<ip>`), así que un abuso en una no agota la otra,
+  pero dentro de la móvil la IP sigue siendo la única clave. Qué haría falta, en otra fase: limitar
+  por identidad (el token de F3b) o por huella de dispositivo además de la IP, o subir los topes de
+  la móvil con variables propias. Hasta entonces, si se ve `TOO_MANY_REQUESTS` legítimo en la app,
+  la palanca es `RATE_LIMIT_*` (que hoy sube los topes de las dos superficies).
 - **`npm audit` (dependencias de producción): 21 avisos, 15 altos.** Vienen de las versiones que fija el
   encargo (Nest 10, `@apollo/server` 4, `@nestjs/graphql` 12) y su corrección está en versiones mayores
   (Nest 11/12, Apollo Server 5, `@nestjs/graphql` 14). Qué importa aquí: `@nestjs/microservices`
