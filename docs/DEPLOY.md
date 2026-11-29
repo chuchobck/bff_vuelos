@@ -81,11 +81,13 @@ Render, un servicio web solo publica `PORT`). Prometheus lo raspa por la red int
 ```bash
 scripts/smoke.sh https://quinde-vuelos-bff.onrender.com
 SMOKE_ORIGIN=https://app.example.com scripts/smoke.sh https://quinde-vuelos-bff.onrender.com   # + CORS
+SMOKE_SURFACES=web scripts/smoke.sh https://quinde-vuelos-bff.onrender.com   # si BFF_SURFACES=web
 ```
 
-Comprueba `/health`, `/health/ready`, el request id, la huella obligatoria, un error de validación,
-el rechazo de lotes y, si el core responde, un `flightStatus` inexistente (`NOT_FOUND`) y una
-búsqueda. Sale con 1 si falla algo. Con el core dormido, `/health/ready` da 503 y se omiten las
+Comprueba `/health`, `/health/ready` y, en cada superficie (`/graphql` y `/graphql/mobile`), el request
+id, la huella obligatoria, un error de validación, el rechazo de lotes y, si el core responde, un
+`flightStatus` inexistente (`NOT_FOUND`) y una búsqueda; en la móvil, además, que `seatMap` no exista.
+Una superficie fuera de `SMOKE_SURFACES` (por defecto `web,mobile`, como `BFF_SURFACES`) debe dar 404. Sale con 1 si falla algo. Con el core dormido, `/health/ready` da 503 y se omiten las
 comprobaciones con core: vuelve a correrlo pasado un minuto.
 
 A mano:

@@ -1,6 +1,8 @@
 # GraphQL
 
 Endpoint: `POST /graphql` (JSON). Esquema: [`src/graphql/schema.graphql`](../src/graphql/schema.graphql).
+Es la superficie **web** (marketplace). La app móvil tiene la suya, `POST /graphql/mobile`, con un
+esquema propio que solo crece: [GRAPHQL-MOVIL.md](GRAPHQL-MOVIL.md).
 En local, con la introspección encendida, `GET /graphql` en el navegador abre el landing (el
 GraphQL Playground que trae `@nestjs/apollo`).
 
@@ -229,9 +231,10 @@ POST /graphql                                         SERVER    (hijo del span d
 
 | Métrica                                                              | Etiquetas                                                                                                                                                                          | Qué mide                                                                                  |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `http_server_request_duration_seconds`, `http_server_requests_total` | `method`, `route` (`/graphql`, `/health`, `/health/ready` o `__unmatched__`), `status`                                                                                             | Peticiones HTTP atendidas                                                                 |
+| `http_server_request_duration_seconds`, `http_server_requests_total` | `method`, `route` (`/graphql`, `/graphql/mobile`, `/health`, `/health/ready` o `__unmatched__`), `status`                                                                          | Peticiones HTTP atendidas                                                                 |
+| `graphql_requests_total`                                             | `surface` (`web` o `mobile`), `outcome` (`ok` o `error`)                                                                                                                           | Respuestas GraphQL por superficie, también las rechazadas antes de Apollo                 |
 | `http_client_request_duration_seconds`                               | `upstream="core"`, `method` = la RPC (`SearchFlights`, `GetSeatMap`, `GetFlightStatus`), `status` = el código gRPC (`0` OK, `5` NOT_FOUND, `14` UNAVAILABLE...) o el HTTP con REST | Cada llamada real al core                                                                 |
-| `graphql_root_fields_total`                                          | `field`: `searchFlights`, `seatMap`, `flightStatus` o `__other__`                                                                                                                  | Campos raíz ejecutados                                                                    |
+| `graphql_root_fields_total`                                          | `field`: `searchFlights`, `seatMap`, `flightStatus` o `__other__`                                                                                                                  | Campos raíz ejecutados (de las dos superficies)                                           |
 | `graphql_errors_total`                                               | `code`: uno de la lista del apartado Errores o `__other__`                                                                                                                         | Errores devueltos                                                                         |
 | `bff_core_calls_per_query`                                           | (histograma, cubetas 0 a 100)                                                                                                                                                      | Cuántas llamadas al core hizo cada consulta; sirve para el análisis de latencia (fase 7d) |
 | `quinde_build_info`, `process_*`, `nodejs_*`                         |                                                                                                                                                                                    | Estándar                                                                                  |

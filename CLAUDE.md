@@ -8,13 +8,21 @@ Quinde · BFF GraphQL de Vuelos: NestJS 10 + TypeScript, `@nestjs/graphql` 12 co
 (`@apollo/server` 4, `graphql` 16), schema-first. Sin estado ni base de datos. Resuelve las tres
 lecturas públicas del core (`github.com/chuchobck/backend_vuelos`: búsqueda de vuelos, mapa de
 asientos y estado de vuelo) por gRPC, con REST de respaldo (`CORE_TRANSPORT`). La compra autenticada
-(hold, reservas, pagos) no pasa por aquí: sigue por REST directo al core. El estado de las fases
-está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
+(hold, reservas, pagos) no pasa por aquí: sigue por REST directo al core. Sirve dos superficies
+GraphQL en el mismo proceso, cada una con su endpoint y su esquema: `web` (marketplace,
+`POST /graphql`) y `mobile` (app React Native, `POST /graphql/mobile`); `BFF_SURFACES` elige cuáles.
+El estado de las fases está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
 
 ## Alcance
 
 - Solo las tres lecturas públicas: `searchFlights`, `seatMap` y `flightStatus`. Una operación nueva
-  que el core no tenga pública no se agrega aquí.
+  que el core no tenga pública no se agrega aquí. Vale para las dos superficies: la móvil publica
+  hoy solo `searchFlights` y `flightStatus` (sin `seatMap` ni `FlightSegment.seatMap`, que entran
+  con la fase de compra).
+- Las dos superficies comparten el puerto `NucleoVuelos`, el `ClienteNucleo`, los errores, la
+  telemetría y las protecciones (una sola función: `opciones-apollo.ts`); cada una tiene su esquema,
+  sus resolvers (delgados: la lógica de cada lectura está una sola vez, en `resolvers/consultas.ts`)
+  y sus contadores de límites. Nunca se copia la configuración de una superficie en otra.
 - Sin autenticación en esta fase. Si llega una, el BFF solo reenvía el token; no lo guarda.
 
 ## Idioma
@@ -29,8 +37,14 @@ está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
 - `src/nucleo/`: el puerto `NucleoVuelos` (`nucleo-vuelos.ts`), el tipo de dominio (`modelo.ts`), el
   error de dominio (`error-nucleo.ts`) y los dos adaptadores, `grpc/` y `rest/`. Nada fuera de
   `nucleo/` conoce gRPC ni `fetch`; los resolvers dependen solo del puerto.
-- `src/graphql/`: `schema.graphql` (la fuente del contrato GraphQL), resolvers, escalares, contexto
-  por petición, errores y plugins de Apollo.
+- `src/graphql/`: `schema.graphql` (el contrato de la web) y `schema.movil.graphql` (el de la app
+  móvil), `opciones-apollo.ts` (la configuración de Apollo de todas las superficies),
+  `superficies.ts` (rutas), `graphql-web.module.ts`, `movil/` (módulo y resolvers de la móvil),
+  `resolvers/`, escalares, contexto por petición, errores y plugins de Apollo.
+- Express y Apollo montan por prefijo: lo de `/graphql` también vería `/graphql/mobile`. Por eso la
+  pila de middlewares web se salta ese subárbol (`configurar-app.ts`), una móvil apagada responde 404
+  y `GraphqlMovilModule` se importa ANTES que `GraphqlWebModule` (`test/superficies.spec.ts` lo vigila).
+  `GlobalesModule` es global y no importa nada: el `include` de cada superficie recorre los imports.
 - `src/limites/`: el limitador de peticiones. `src/salud/`: `/health` y `/health/ready`.
 - `src/observabilidad/`: copia **tal cual** (no se edita) de `traceparent`, `atributos`, `trazas` y
   `metricas` del gateway (`gateway_vuelos`, `docs/OBSERVABILIDAD.md`: el estándar). `src/telemetria/`:
@@ -40,10 +54,12 @@ está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
 
 ## Contrato GraphQL
 
-- El esquema es `src/graphql/schema.graphql`. En GraphQL no se versiona la URL: un campo o valor
-  nuevo se agrega; uno que sobra se marca `@deprecated(reason: "...")` y se quita después.
+- Los esquemas son `src/graphql/schema.graphql` (web) y `src/graphql/schema.movil.graphql` (móvil).
+  En GraphQL no se versiona la URL: un campo o valor nuevo se agrega; uno que sobra se marca
+  `@deprecated(reason: "...")` y se quita después. En la móvil **nunca** se quita: quedan versiones
+  viejas de la app instaladas (`docs/GRAPHQL-MOVIL.md`); por eso se publica lo mínimo.
 - Nunca quitar ni renombrar un campo, tipo o valor de enum, ni volver nulo un campo que no lo era:
-  `npm run schema:breaking` lo comprueba contra `main` y falla en los pull requests.
+  `npm run schema:breaking` compara los dos esquemas contra `main` y falla en los pull requests.
 - Lo que el contrato del core permite `null` es nullable; lo demás, `!`. Los enums van sin prefijo
   (`FLIGHT_STATUS_SCHEDULED` del proto es `SCHEDULED`) y `*_UNSPECIFIED` es `null`.
 - Dinero siempre `String` ("73.92"), nunca `Float`. `Date` es `YYYY-MM-DD`; `DateTime`, ISO 8601 UTC.
@@ -66,7 +82,8 @@ está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
 ## Seguridad
 
 - El core NO limita peticiones en gRPC: el límite por IP y por operación raíz lo pone este BFF
-  (`src/limites/`), con la hora del `Reloj` (`src/common/reloj.ts`), nunca con `Date.now()`.
+  (`src/limites/`), con la hora del `Reloj` (`src/common/reloj.ts`), nunca con `Date.now()`. Cada
+  superficie tiene sus contadores (la clave lleva la superficie): un abuso en una no agota la otra.
 - `x-device-fingerprint` y los datos del usuario no van a logs, errores ni respuestas. Los errores
   nombran el campo, no el valor. El log de acceso lleva solo request id, `operationName` (si es un
   identificador GraphQL), duración y llamadas al core.
@@ -76,7 +93,10 @@ está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
   y, si es obligatoria, en `render.yaml` y en el `env` de CI. Un mensaje de validación nombra la
   variable, nunca su valor.
 - Producción: introspección y landing del sandbox apagados salvo `GRAPHQL_INTROSPECTION=true`;
-  profundidad máxima 8; sin consultas en lote; cuerpo máximo 100 kB.
+  profundidad máxima 8; sin consultas en lote; cuerpo máximo 100 kB. En las dos superficies.
+- Telemetría: la ruta de un span o una métrica es siempre la plantilla fija (`/graphql`,
+  `/graphql/mobile`...), nunca la pedida; la superficie va como etiqueta `surface` (`web` | `mobile`).
+  `src/observabilidad/` es copia tal cual del gateway: no se edita.
 
 ## Observabilidad
 
