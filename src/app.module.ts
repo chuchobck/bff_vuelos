@@ -1,6 +1,7 @@
 import { DynamicModule, Injectable, Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import { Configuracion, CONFIGURACION } from './config/entorno';
 import { GraphqlWebModule } from './graphql/graphql-web.module';
+import { GraphqlMovilModule } from './graphql/movil/graphql-movil.module';
 import { LimitesModule } from './limites/limites.module';
 import { NucleoModule } from './nucleo/nucleo.module';
 import { SaludModule } from './salud/salud.module';
@@ -51,7 +52,10 @@ export class AppModule {
         GlobalesModule.registrar(configuracion, observabilidad),
         LimitesModule,
         NucleoModule,
-        // BFF_SURFACES: una superficie apagada no tiene módulo, así que su ruta responde 404
+        // BFF_SURFACES: una superficie apagada no tiene módulo, así que su ruta responde 404.
+        // La móvil va ANTES que la web: Apollo monta su ruta por prefijo y el de /graphql también
+        // atendería /graphql/mobile si se registrara primero (test/superficies.spec.ts lo vigila)
+        ...(configuracion.superficies.includes('mobile') ? [GraphqlMovilModule] : []),
         ...(configuracion.superficies.includes('web') ? [GraphqlWebModule] : []),
         SaludModule,
       ],
