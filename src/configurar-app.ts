@@ -62,6 +62,8 @@ export function configurarApp(app: NestExpressApplication): void {
     maxAge: 600,
   });
 
+  // Con la superficie web apagada (BFF_SURFACES) no hay nada en /graphql: Nest responde 404
+  if (!configuracion.superficies.includes('web')) return;
   app.use(RUTA_GRAPHQL, middlewareAcceso);
   app.use(RUTA_GRAPHQL, middlewareLimiteGlobal(limitador, configuracion));
   app.use(RUTA_GRAPHQL, json({ limit: LIMITE_CUERPO }), manejarErrorDeCuerpo);

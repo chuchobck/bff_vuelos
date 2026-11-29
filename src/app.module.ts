@@ -26,7 +26,13 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [LimitesModule, NucleoModule, GraphqlModule, SaludModule],
+      imports: [
+        LimitesModule,
+        NucleoModule,
+        // BFF_SURFACES: una superficie apagada no tiene módulo, así que su ruta responde 404
+        ...(configuracion.superficies.includes('web') ? [GraphqlModule] : []),
+        SaludModule,
+      ],
       providers: [
         { provide: CONFIGURACION, useValue: configuracion },
         { provide: OBSERVABILIDAD, useValue: observabilidad },

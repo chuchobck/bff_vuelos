@@ -24,6 +24,9 @@ export const ENTORNOS = ['development', 'production', 'test'] as const;
 export const TRANSPORTES = ['grpc', 'rest'] as const;
 export type Entorno = (typeof ENTORNOS)[number];
 export type TransporteNucleo = (typeof TRANSPORTES)[number];
+/** Las superficies GraphQL que puede servir el proceso: web (POST /graphql) y mobile (POST /graphql/mobile). */
+export const SUPERFICIES = ['web', 'mobile'] as const;
+export type Superficie = (typeof SUPERFICIES)[number];
 
 export const PUERTO_POR_DEFECTO = 4000;
 export const GRPC_URL_POR_DEFECTO = 'localhost:50051';
@@ -66,6 +69,29 @@ class TrustProxyValido implements ValidatorConstraintInterface {
     return (
       'TRUST_PROXY debe ser false, un número de proxies (1, 2...) o una lista separada por coma ' +
       'de IP, CIDR, loopback, linklocal o uniquelocal; "true" no se acepta porque deja falsear la IP'
+    );
+  }
+}
+
+/** `web,mobile`: una lista separada por coma, sin elementos vacíos ni desconocidos. */
+export function parsearSuperficies(valor: unknown): Superficie[] | undefined {
+  if (typeof valor !== 'string') return undefined;
+  const elementos = valor.split(',').map((e) => e.trim());
+  if (!elementos.every((e) => (SUPERFICIES as readonly string[]).includes(e))) return undefined;
+  // Siempre en el mismo orden y sin repetir, se escriban como se escriban
+  return SUPERFICIES.filter((s) => elementos.includes(s));
+}
+
+@ValidatorConstraint({ name: 'listaDeSuperficies' })
+class ListaDeSuperficies implements ValidatorConstraintInterface {
+  validate(valor: unknown): boolean {
+    return parsearSuperficies(valor) !== undefined;
+  }
+
+  defaultMessage(): string {
+    return (
+      `BFF_SURFACES debe ser una lista separada por coma de: ${SUPERFICIES.join(', ')} ` +
+      '(sin elementos vacíos; sin la variable, valen las dos)'
     );
   }
 }
@@ -200,6 +226,14 @@ export class VariablesEntorno {
   @IsOptional()
   GRAPHQL_INTROSPECTION?: string;
 
+  /**
+   * Superficies GraphQL que sirve el proceso: `web` (POST /graphql) y `mobile` (POST
+   * /graphql/mobile). Sin valor: las dos. Vacía o con un valor desconocido, no arranca.
+   */
+  @Validate(ListaDeSuperficies)
+  @IsOptional()
+  BFF_SURFACES?: string;
+
   /** Duración de la ventana de todos los límites, en segundos. Sin valor: 60. */
   @Max(86_400, { message: 'RATE_LIMIT_WINDOW_SECONDS debe estar entre 1 y 86400' })
   @Min(1, { message: 'RATE_LIMIT_WINDOW_SECONDS debe estar entre 1 y 86400' })
@@ -290,6 +324,8 @@ export interface Configuracion {
   trustProxy: ValorTrustProxy;
   /** Introspección del esquema y landing del sandbox. */
   introspeccion: boolean;
+  /** Las superficies GraphQL encendidas, en el orden de `SUPERFICIES` y sin repetir. */
+  superficies: Superficie[];
   limites: LimitesConfiguracion;
   observabilidad: ObservabilidadConfiguracion;
 }
@@ -370,6 +406,7 @@ export function validarEntorno(entornoCrudo: Record<string, unknown>): Configura
     introspeccion: variables.GRAPHQL_INTROSPECTION
       ? variables.GRAPHQL_INTROSPECTION === 'true'
       : !enProduccion,
+    superficies: parsearSuperficies(variables.BFF_SURFACES) ?? [...SUPERFICIES],
     limites: {
       ventanaSegundos: variables.RATE_LIMIT_WINDOW_SECONDS ?? VENTANA_LIMITE_POR_DEFECTO_SEGUNDOS,
       global: variables.RATE_LIMIT_MAX ?? LIMITE_GLOBAL_POR_DEFECTO,
