@@ -11,6 +11,8 @@ export const CODIGOS = {
   QUERY_TOO_DEEP: 'QUERY_TOO_DEEP',
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
   NOT_FOUND: 'NOT_FOUND',
+  UNAUTHENTICATED: 'UNAUTHENTICATED',
+  FORBIDDEN: 'FORBIDDEN',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   GATEWAY_TIMEOUT: 'GATEWAY_TIMEOUT',
   INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
@@ -40,6 +42,35 @@ export function errorHuella(falta: boolean): GraphQLError {
       problemCode: 'VALIDATION_FAILED',
       status: 400,
       invalidParams: [{ name: 'X-Device-Fingerprint', reason: razon }],
+    },
+  });
+}
+
+/** Mensaje único de UNAUTHENTICATED: falte el Authorization o lo rechace el core. */
+export const MENSAJE_SIN_AUTENTICACION = 'Authentication required: sign in to read your trips';
+
+/**
+ * Una lectura autenticada sin el header Authorization: no se llama al core. El mensaje nombra la
+ * cabecera; nunca hay un valor que repetir.
+ */
+export function errorSinAutorizacion(): GraphQLError {
+  return new GraphQLError(MENSAJE_SIN_AUTENTICACION, {
+    extensions: {
+      code: CODIGOS.UNAUTHENTICATED,
+      problemCode: 'UNAUTHENTICATED',
+      status: 401,
+    },
+  });
+}
+
+/** Un argumento fuera de rango (myTrips.first, myTrips.after): nombra el argumento, no el valor. */
+export function errorArgumento(nombre: string, razon: string): GraphQLError {
+  return new GraphQLError(`${nombre} ${razon}`, {
+    extensions: {
+      code: CODIGOS.BAD_USER_INPUT,
+      problemCode: 'VALIDATION_FAILED',
+      status: 400,
+      invalidParams: [{ name: nombre, reason: razon }],
     },
   });
 }

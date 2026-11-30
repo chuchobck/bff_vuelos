@@ -14,6 +14,16 @@ import {
   TIPOS_PASAJERO,
 } from './modelo';
 import type { ExtremoEstado, ExtremoVuelo, Monto } from './modelo';
+import {
+  DetalleReserva,
+  ESTADOS_RESERVA,
+  PaginaReservas,
+  PasajeroReserva,
+  PaseAbordar,
+  PasesAbordar,
+  ResumenReserva,
+  TIPOS_CODIGO_BARRAS,
+} from './viajes';
 
 type Crudo = Record<string, unknown>;
 
@@ -80,6 +90,99 @@ export class Normalizador {
         'FLIGHT_STATUS',
         ESTADOS_VUELO,
         'FlightStatus',
+      ),
+    };
+  }
+
+  // --- Lecturas autenticadas (solo REST: BookingListResponse, BookingDetail, BoardingPass) -------
+
+  listaReservas(crudo: unknown): PaginaReservas {
+    const raiz = this.objeto(crudo, 'BookingListResponse');
+    const siguiente = raiz.nextCursor;
+    if (!ausente(siguiente) && typeof siguiente !== 'string') {
+      this.invalida('BookingListResponse.nextCursor', 'un texto');
+    }
+    return {
+      items: this.lista(raiz, 'items', 'BookingListResponse').map((r, i) =>
+        this.resumenReserva(r, `items[${i}]`),
+      ),
+      nextCursor: (siguiente as string | undefined) || null,
+    };
+  }
+
+  detalleReserva(crudo: unknown): DetalleReserva {
+    const raiz = this.objeto(crudo, 'BookingDetail');
+    const ruta = 'BookingDetail';
+    return {
+      bookingId: this.cadena(raiz, 'bookingId', ruta),
+      pnr: this.cadena(raiz, 'pnr', ruta),
+      status: this.enumeracionRequerida(raiz.status, 'BOOKING_STATUS', ESTADOS_RESERVA, ruta),
+      grandTotal: this.monto(this.hijo(raiz, 'grandTotal', ruta), `${ruta}.grandTotal`),
+      createdAt: this.cadena(raiz, 'createdAt', ruta),
+      updatedAt: this.cadenaONull(raiz.updatedAt),
+      // El contrato los deja opcionales; el core siempre los manda. Sin ellos, listas vacías
+      itineraries: (ausente(raiz.itineraries) ? [] : this.lista(raiz, 'itineraries', ruta)).map(
+        (it, i) => this.itinerario(it, `${ruta}.itineraries[${i}]`),
+      ),
+      passengers: (ausente(raiz.passengers) ? [] : this.lista(raiz, 'passengers', ruta)).map(
+        (p, i) => this.pasajero(p, `${ruta}.passengers[${i}]`),
+      ),
+    };
+  }
+
+  pasesAbordar(crudo: unknown): PasesAbordar {
+    const raiz = this.objeto(crudo, 'BoardingPassListResponse');
+    return {
+      bookingId: this.cadena(raiz, 'bookingId', 'BoardingPassListResponse'),
+      boardingPasses: this.lista(raiz, 'boardingPasses', 'BoardingPassListResponse').map((p, i) =>
+        this.pase(p, `boardingPasses[${i}]`),
+      ),
+    };
+  }
+
+  private resumenReserva(crudo: Crudo, ruta: string): ResumenReserva {
+    return {
+      bookingId: this.cadena(crudo, 'bookingId', ruta),
+      pnr: this.cadena(crudo, 'pnr', ruta),
+      status: this.enumeracionRequerida(crudo.status, 'BOOKING_STATUS', ESTADOS_RESERVA, ruta),
+      origin: this.cadena(crudo, 'origin', ruta),
+      destination: this.cadena(crudo, 'destination', ruta),
+      departureDate: this.cadena(crudo, 'departureDate', ruta),
+      grandTotal: this.monto(this.hijo(crudo, 'grandTotal', ruta), `${ruta}.grandTotal`),
+    };
+  }
+
+  /**
+   * Solo id, tipo y nombre. El documento, la fecha de nacimiento, la nacionalidad, el género y el
+   * contacto que trae el core se descartan aquí: no entran al BFF más allá de esta función.
+   */
+  private pasajero(crudo: Crudo, ruta: string): PasajeroReserva {
+    return {
+      passengerId: this.cadena(crudo, 'passengerId', ruta),
+      passengerType: this.enumeracionRequerida(
+        crudo.passengerType,
+        'PASSENGER_TYPE',
+        TIPOS_PASAJERO,
+        ruta,
+      ),
+      firstName: this.cadena(crudo, 'firstName', ruta),
+      lastName: this.cadena(crudo, 'lastName', ruta),
+    };
+  }
+
+  private pase(crudo: Crudo, ruta: string): PaseAbordar {
+    return {
+      passengerId: this.cadena(crudo, 'passengerId', ruta),
+      segmentId: this.cadena(crudo, 'segmentId', ruta),
+      seat: this.cadena(crudo, 'seat', ruta),
+      boardingGroup: this.cadenaONull(crudo.boardingGroup),
+      boardingPosition: this.cadenaONull(crudo.boardingPosition),
+      barcode: this.cadena(crudo, 'barcode', ruta),
+      barcodeType: this.enumeracionRequerida(
+        crudo.barcodeType,
+        'BARCODE_TYPE',
+        TIPOS_CODIGO_BARRAS,
+        ruta,
       ),
     };
   }

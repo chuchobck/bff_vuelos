@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const NUCLEO_GRPC = 'src/nucleo/grpc/nucleo-grpc.ts';
-const NUCLEO_REST = 'src/nucleo/rest/nucleo-rest.ts';
+const PETICION_REST = 'src/nucleo/rest/peticion-rest.ts';
 const PLUGIN_OBS = 'src/telemetria/plugin-observabilidad.ts';
 const MIDDLEWARE = 'src/telemetria/middleware.ts';
 const CONFIGURAR = 'src/configurar-app.ts';
@@ -64,9 +64,9 @@ const MUTACIONES = [
     nombre: 'no-propagar-rest: la llamada REST al core no manda traceparent',
     archivos: [
       {
-        archivo: NUCLEO_REST,
+        archivo: PETICION_REST,
         cambios: [
-          ['    if (llamada.traceparent) cabeceras.traceparent = llamada.traceparent;\n', ''],
+          ['  if (llamada.traceparent) cabeceras.traceparent = llamada.traceparent;\n', ''],
         ],
       },
     ],
@@ -448,8 +448,8 @@ const MUTACIONES = [
     nombre: 'correlacion-rest: la llamada REST al core no manda X-Correlation-Id',
     archivos: [
       {
-        archivo: NUCLEO_REST,
-        cambios: [["      'X-Correlation-Id': contexto.correlationId,\n", '']],
+        archivo: PETICION_REST,
+        cambios: [["    'X-Correlation-Id': contexto.correlationId,\n", '']],
       },
     ],
     prueba: CORRELACION_PRUEBA,
@@ -491,11 +491,11 @@ const MUTACIONES = [
     nombre: 'correlacion-mezclada: el core recibe el request id como id de correlación',
     archivos: [
       {
-        archivo: NUCLEO_REST,
+        archivo: PETICION_REST,
         cambios: [
           [
-            "      'X-Correlation-Id': contexto.correlationId,",
-            "      'X-Correlation-Id': contexto.requestId,",
+            "    'X-Correlation-Id': contexto.correlationId,",
+            "    'X-Correlation-Id': contexto.requestId,",
           ],
         ],
       },
