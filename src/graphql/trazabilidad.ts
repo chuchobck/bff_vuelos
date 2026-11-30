@@ -2,6 +2,7 @@ import { context } from '@opentelemetry/api';
 import { Logger } from '@nestjs/common';
 import { NextFunction, Request, Response } from 'express';
 import { contextoPeticion } from '../common/contexto-peticion';
+import { CABECERA_CORRELATION_ID, correlacionDe } from '../common/correlation-id';
 import { CABECERA_REQUEST_ID, resolverRequestId } from '../common/request-id';
 import { observacionDe } from '../telemetria/observacion';
 
@@ -27,6 +28,13 @@ export function requestIdDe(res: Response): string {
   return res.locals.requestId as string;
 }
 
+export function correlationIdDe(res: Response): string {
+  return res.locals.correlationId as string;
+}
+
+/** Cómo se escribe la cabecera en la respuesta (la del gateway). */
+export const CABECERA_CORRELATION_ID_RESPUESTA = 'X-Correlation-Id';
+
 export function datosAccesoDe(res: Response): DatosAcceso {
   if (!res.locals.acceso) {
     res.locals.acceso = { operationName: null, llamadasAlNucleo: () => 0 } satisfies DatosAcceso;
@@ -35,14 +43,22 @@ export function datosAccesoDe(res: Response): DatosAcceso {
 }
 
 /**
- * Primer middleware de todos: fija el x-request-id de la petición con las reglas del core (el del
- * cliente si son de 8 a 64 letras, dígitos, `.`, `_` o `-`; si falta o no vale, un UUID) y lo
- * devuelve en la cabecera X-Request-Id, también en una respuesta de error de CORS o del parser.
+ * Primer middleware de todos: fija los dos ids de la petición y los devuelve en la respuesta,
+ * también en una respuesta de error de CORS o del parser. Son distintos y no se mezclan:
+ *
+ * - X-Request-Id, con las reglas del core: el del cliente si son de 8 a 64 letras, dígitos, `.`,
+ *   `_` o `-`; si falta o no vale, un UUID.
+ * - X-Correlation-Id, con las del gateway: el del cliente si cumple `^[A-Za-z0-9._:-]{1,100}$` (si
+ *   llega repetido, el primero); si no, `corr-<uuid>`. Nunca se rechaza la petición por esto.
  */
 export function middlewareRequestId(req: Request, res: Response, next: NextFunction): void {
   const requestId = resolverRequestId(req.headers['x-request-id']);
+  // headersDistinct: Node junta con coma las repeticiones de una cabecera; aquí vienen separadas
+  const correlationId = correlacionDe(req.headersDistinct[CABECERA_CORRELATION_ID]);
   res.locals.requestId = requestId;
+  res.locals.correlationId = correlationId;
   res.setHeader(CABECERA_REQUEST_ID, requestId);
+  res.setHeader(CABECERA_CORRELATION_ID_RESPUESTA, correlationId);
   next();
 }
 
@@ -89,7 +105,11 @@ export function middlewareAcceso(req: Request, res: Response, next: NextFunction
  * Apollo, los resolvers y los logs de lo que sigue lo ven.
  */
 export function middlewareContexto(_req: Request, res: Response, next: NextFunction): void {
-  const abrir = () => contextoPeticion.run({ requestId: requestIdDe(res) }, next);
+  const abrir = () =>
+    contextoPeticion.run(
+      { requestId: requestIdDe(res), correlationId: correlationIdDe(res) },
+      next,
+    );
   const observacion = observacionDe(res);
   if (observacion) context.with(observacion.contexto, abrir);
   else abrir();

@@ -17,10 +17,20 @@ import { Observabilidad, OBSERVABILIDAD } from './telemetria/observabilidad';
 export const LIMITE_CUERPO = '100kb';
 
 /** Cabeceras que un navegador puede enviar al BFF desde un origen permitido. */
-export const CABECERAS_PERMITIDAS = ['content-type', 'x-request-id', 'x-device-fingerprint'];
+export const CABECERAS_PERMITIDAS = [
+  'content-type',
+  'x-request-id',
+  'x-correlation-id',
+  'x-device-fingerprint',
+];
 
 /** Cabeceras de la respuesta que el navegador deja leer al código del origen permitido. */
-export const CABECERAS_EXPUESTAS = ['x-request-id', 'x-trace-id', 'retry-after'];
+export const CABECERAS_EXPUESTAS = [
+  'x-request-id',
+  'x-correlation-id',
+  'x-trace-id',
+  'retry-after',
+];
 
 /**
  * Todo lo que se configura sobre la app de Nest además de sus módulos. Lo usan `main.ts` y las

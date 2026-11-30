@@ -7,10 +7,16 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  */
 export interface ContextoAsincrono {
   requestId: string;
+  /** X-Correlation-Id: el mismo de punta a punta (cliente → gateway → BFF → core). */
+  correlationId: string;
 }
 
 export const contextoPeticion = new AsyncLocalStorage<ContextoAsincrono>();
 
 export function requestIdActual(): string | undefined {
   return contextoPeticion.getStore()?.requestId;
+}
+
+export function correlationIdActual(): string | undefined {
+  return contextoPeticion.getStore()?.correlationId;
 }
