@@ -24,6 +24,8 @@ import { RelojDePrueba } from './utils/reloj-de-prueba';
 const TRANSPORTES: TransporteNucleo[] = ['grpc', 'rest'];
 const movil = { ruta: RUTA_MOVIL };
 const CAMPOS_RAIZ = '{ __schema { queryType { fields { name } } } }';
+/** Los campos raíz del esquema móvil: las lecturas públicas sin seatMap y las autenticadas de F3b. */
+const CAMPOS_RAIZ_MOVIL = ['boardingPasses', 'flightStatus', 'myTrips', 'searchFlights', 'trip'];
 const camposRaiz = (r: Respuesta) =>
   (r.body.data?.__schema.queryType.fields as { name: string }[]).map((c) => c.name).sort();
 
@@ -78,11 +80,10 @@ describe.each(TRANSPORTES)('superficie móvil POST /graphql/mobile (core por %s)
     expect(enMovil.body.data!.flightStatus).toEqual(dominio);
   });
 
-  it('el esquema móvil solo tiene searchFlights y flightStatus; el web sigue con los tres', async () => {
-    expect(camposRaiz(await consultar(app.servidor, CAMPOS_RAIZ, movil))).toEqual([
-      'flightStatus',
-      'searchFlights',
-    ]);
+  it('el esquema móvil no tiene seatMap (sí las lecturas de F3b); el web sigue con los tres', async () => {
+    expect(camposRaiz(await consultar(app.servidor, CAMPOS_RAIZ, movil))).toEqual(
+      CAMPOS_RAIZ_MOVIL,
+    );
     expect(camposRaiz(await consultar(app.servidor, CAMPOS_RAIZ))).toEqual([
       'flightStatus',
       'searchFlights',
@@ -151,7 +152,7 @@ describe('BFF_SURFACES', () => {
   });
   afterAll(() => core.detener());
 
-  const BASE = { NODE_ENV: 'test', CORE_TRANSPORT: 'grpc' };
+  const BASE = { NODE_ENV: 'test', CORE_TRANSPORT: 'grpc', CORE_REST_URL: 'http://127.0.0.1:9' };
 
   describe('valores', () => {
     it('sin la variable valen las dos', () => {
@@ -213,7 +214,7 @@ describe('BFF_SURFACES', () => {
       for (const ruta of [RUTA_MOVIL, '/graphql/MOBILE', '/graphql/mobile/']) {
         const r = await consultar(app.servidor, CAMPOS_RAIZ, { ruta });
         expect({ ruta, status: r.status }).toEqual({ ruta, status: enMovil ? 200 : 404 });
-        if (enMovil) expect(camposRaiz(r)).toEqual(['flightStatus', 'searchFlights']);
+        if (enMovil) expect(camposRaiz(r)).toEqual(CAMPOS_RAIZ_MOVIL);
         else expect(JSON.stringify(r.body)).not.toContain('__schema');
       }
     });
@@ -326,6 +327,7 @@ describe('protecciones de /graphql/mobile en production', () => {
         NODE_ENV: 'production',
         CORE_TRANSPORT: 'grpc',
         CORE_GRPC_URL: core.configuracion().grpcUrl,
+        CORE_REST_URL: 'http://127.0.0.1:9',
       }),
     });
   });

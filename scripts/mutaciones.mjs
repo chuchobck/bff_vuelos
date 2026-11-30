@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const NUCLEO_GRPC = 'src/nucleo/grpc/nucleo-grpc.ts';
-const NUCLEO_REST = 'src/nucleo/rest/nucleo-rest.ts';
+const PETICION_REST = 'src/nucleo/rest/peticion-rest.ts';
 const PLUGIN_OBS = 'src/telemetria/plugin-observabilidad.ts';
 const MIDDLEWARE = 'src/telemetria/middleware.ts';
 const CONFIGURAR = 'src/configurar-app.ts';
@@ -40,6 +40,12 @@ const ERRORES_GRAPHQL = 'src/graphql/errores-graphql.ts';
 const LOGGER_JSON = 'src/telemetria/logger-json.ts';
 const CORRELACION_PRUEBA = 'test/correlacion.spec.ts';
 const CORRELACION_UNITARIA = 'test/correlation-id.spec.ts';
+const VIAJES_REST = 'src/nucleo/rest/viajes-rest.ts';
+const CLIENTE_VIAJES = 'src/graphql/cliente-viajes.ts';
+const VENTANA = 'src/graphql/movil/ventana-checkin.ts';
+const NORMALIZACION = 'src/nucleo/normalizacion.ts';
+const VIAJES_PRUEBA = 'test/viajes.spec.ts';
+const VENTANA_PRUEBA = 'test/ventana-checkin.spec.ts';
 
 /** nombre, cambios por archivo [{ archivo, cambios: [buscar, reemplazar] }], prueba y filtro (-t) que debe fallar. */
 const MUTACIONES = [
@@ -64,9 +70,9 @@ const MUTACIONES = [
     nombre: 'no-propagar-rest: la llamada REST al core no manda traceparent',
     archivos: [
       {
-        archivo: NUCLEO_REST,
+        archivo: PETICION_REST,
         cambios: [
-          ['    if (llamada.traceparent) cabeceras.traceparent = llamada.traceparent;\n', ''],
+          ['  if (llamada.traceparent) cabeceras.traceparent = llamada.traceparent;\n', ''],
         ],
       },
     ],
@@ -225,7 +231,7 @@ const MUTACIONES = [
       },
     ],
     prueba: SUPERFICIES_PRUEBA,
-    filtro: 'el esquema móvil solo tiene',
+    filtro: 'el esquema móvil no tiene seatMap',
   },
   {
     nombre: 'movil-apagada-sin-404: con BFF_SURFACES=web, /graphql/mobile lo atiende la web',
@@ -391,14 +397,14 @@ const MUTACIONES = [
         archivo: ESQUEMA_MOVIL,
         cambios: [
           [
-            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n}',
-            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n  seatMap(offerId: ID!, segmentId: ID!): FlightStatusDetail\n}',
+            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n',
+            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n  seatMap(offerId: ID!, segmentId: ID!): FlightStatusDetail\n',
           ],
         ],
       },
     ],
     prueba: SUPERFICIES_PRUEBA,
-    filtro: 'el esquema móvil solo tiene',
+    filtro: 'el esquema móvil no tiene seatMap',
   },
   {
     nombre: 'huella-movil: la búsqueda móvil va al core sin exigir la huella',
@@ -448,8 +454,8 @@ const MUTACIONES = [
     nombre: 'correlacion-rest: la llamada REST al core no manda X-Correlation-Id',
     archivos: [
       {
-        archivo: NUCLEO_REST,
-        cambios: [["      'X-Correlation-Id': contexto.correlationId,\n", '']],
+        archivo: PETICION_REST,
+        cambios: [["    'X-Correlation-Id': contexto.correlationId,\n", '']],
       },
     ],
     prueba: CORRELACION_PRUEBA,
@@ -491,11 +497,11 @@ const MUTACIONES = [
     nombre: 'correlacion-mezclada: el core recibe el request id como id de correlación',
     archivos: [
       {
-        archivo: NUCLEO_REST,
+        archivo: PETICION_REST,
         cambios: [
           [
-            "      'X-Correlation-Id': contexto.correlationId,",
-            "      'X-Correlation-Id': contexto.requestId,",
+            "    'X-Correlation-Id': contexto.correlationId,",
+            "    'X-Correlation-Id': contexto.requestId,",
           ],
         ],
       },
@@ -535,6 +541,123 @@ const MUTACIONES = [
     ],
     prueba: CORRELACION_PRUEBA,
     filtro: 'cabecera repetida: vale el primer valor',
+  },
+  // --- las de la fase F3b (lecturas autenticadas de la móvil) ------------------------------------
+  {
+    nombre: 'sin-authorization: las lecturas autenticadas no reenvían el token al core',
+    archivos: [
+      {
+        archivo: VIAJES_REST,
+        cambios: [
+          [
+            '    const cabeceras = { ...cabecerasRest(contexto), Authorization: contexto.autorizacion };',
+            '    const cabeceras = { ...cabecerasRest(contexto) };',
+          ],
+        ],
+      },
+    ],
+    prueba: VIAJES_PRUEBA,
+    filtro: 'core por grpc.*myTrips: el resumen en UNA llamada',
+  },
+  {
+    nombre: 'authorization-en-log: el token se registra en un log',
+    archivos: [
+      {
+        archivo: VIAJES_REST,
+        cambios: [
+          [
+            "import { Inject, Injectable, Optional } from '@nestjs/common';",
+            "import { Inject, Injectable, Logger, Optional } from '@nestjs/common';",
+          ],
+          [
+            '    const cabeceras = { ...cabecerasRest(contexto), Authorization: contexto.autorizacion };',
+            "    new Logger('Viajes').log(`llamada al core con ${contexto.autorizacion}`);\n    const cabeceras = { ...cabecerasRest(contexto), Authorization: contexto.autorizacion };",
+          ],
+        ],
+      },
+    ],
+    prueba: VIAJES_PRUEBA,
+    filtro: 'nunca salen en logs ni en errores',
+  },
+  {
+    nombre: '404-distinto: el 404 del core pasa tal cual (ajena e inexistente se distinguen)',
+    archivos: [
+      { archivo: VIAJES_REST, cambios: [['        ? viajeNoEncontrado()', '        ? error']] },
+    ],
+    prueba: VIAJES_PRUEBA,
+    filtro: 'una reserva ajena y una inexistente son el MISMO NOT_FOUND',
+  },
+  {
+    nombre: 'cache-entre-usuarios: el detalle de una reserva se guarda para todas las peticiones',
+    archivos: [
+      {
+        archivo: CLIENTE_VIAJES,
+        cambios: [
+          [
+            'export const CONCURRENCIA_DETALLES = 4;',
+            'export const CONCURRENCIA_DETALLES = 4;\nconst CACHE_GLOBAL: { detalles?: DataLoader<string, DetalleReserva> } = {};',
+          ],
+          [
+            '    this.detalles = new DataLoader((ids) =>',
+            '    this.detalles = CACHE_GLOBAL.detalles ??= new DataLoader((ids) =>',
+          ],
+        ],
+      },
+    ],
+    prueba: VIAJES_PRUEBA,
+    filtro: 'no le sirve a B',
+  },
+  {
+    nombre: 'ventana-una-hora: la ventana de check-in abre una hora antes de lo debido',
+    archivos: [
+      {
+        archivo: VENTANA,
+        cambios: [
+          [
+            '  const abre = salida - reglas.aperturaHoras * HORA;',
+            '  const abre = salida - (reglas.aperturaHoras + 1) * HORA;',
+          ],
+        ],
+      },
+    ],
+    prueba: VENTANA_PRUEBA,
+    filtro: '1 ms antes de abrir',
+  },
+  {
+    nombre: 'ventana-una-hora-integrada: con el reloj del BFF, el check-in abre una hora antes',
+    archivos: [
+      {
+        archivo: VENTANA,
+        cambios: [
+          [
+            '  const abre = salida - reglas.aperturaHoras * HORA;',
+            '  const abre = salida - (reglas.aperturaHoras + 1) * HORA;',
+          ],
+        ],
+      },
+    ],
+    prueba: VIAJES_PRUEBA,
+    filtro: 'NOT_YET_OPEN 1 ms antes de las 48 h',
+  },
+  {
+    nombre: 'documento-expuesto: el pasajero publica su número de documento',
+    archivos: [
+      {
+        archivo: ESQUEMA_MOVIL,
+        cambios: [['  lastName: String!\n}', '  lastName: String!\n  documentNumber: String\n}']],
+      },
+      {
+        archivo: NORMALIZACION,
+        cambios: [
+          [
+            "      lastName: this.cadena(crudo, 'lastName', ruta),",
+            "      lastName: this.cadena(crudo, 'lastName', ruta),\n      ...{ documentNumber: crudo.documentNumber },",
+          ],
+        ],
+      },
+    ],
+    prueba: VIAJES_PRUEBA,
+    filtro: 'TripPassenger solo publica id, tipo y nombre',
   },
 ];
 

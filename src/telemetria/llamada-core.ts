@@ -12,13 +12,27 @@ export interface TrazaDeLlamada {
   tracestate?: string;
 }
 
-export type RpcDelCore = 'SearchFlights' | 'GetSeatMap' | 'GetFlightStatus';
+/**
+ * Cada operación del core que llama el BFF: las tres lecturas públicas (RPC del proto) y las tres
+ * autenticadas de la superficie móvil (solo REST; el nombre sigue el estilo de las RPC). Es la
+ * etiqueta `method` de la métrica: un conjunto cerrado de seis valores.
+ */
+export type RpcDelCore =
+  | 'SearchFlights'
+  | 'GetSeatMap'
+  | 'GetFlightStatus'
+  | 'ListBookings'
+  | 'GetBooking'
+  | 'GetBoardingPasses';
 
 /** La plantilla REST de cada RPC (OpenAPI del core), para el nombre del span CLIENT con REST. */
 export const PLANTILLA_REST: Readonly<Record<RpcDelCore, { metodo: string; ruta: string }>> = {
   SearchFlights: { metodo: 'POST', ruta: '/flights/v1/search' },
   GetSeatMap: { metodo: 'GET', ruta: '/flights/v1/offers/{offerId}/seatmap' },
   GetFlightStatus: { metodo: 'GET', ruta: '/flights/v1/flights/{flightNumber}/status' },
+  ListBookings: { metodo: 'GET', ruta: '/flights/v1/bookings' },
+  GetBooking: { metodo: 'GET', ruta: '/flights/v1/bookings/{bookingId}' },
+  GetBoardingPasses: { metodo: 'GET', ruta: '/flights/v1/bookings/{bookingId}/boarding-passes' },
 };
 
 /** `error.type` (lista cerrada del estándar) de un código gRPC: solo lo que es culpa del servicio. */

@@ -88,7 +88,11 @@ export class ClienteNucleo {
     );
   }
 
-  private contar<T>(llamada: () => Promise<T>): Promise<T> {
+  /**
+   * Cuenta una llamada al core contra CORE_MAX_LLAMADAS_POR_CONSULTA y la hace; pasado el tope,
+   * QUERY_TOO_EXPENSIVE sin llamar. Lo usa también `ClienteViajes`: el tope es uno por consulta.
+   */
+  contar<T>(llamada: () => Promise<T>): Promise<T> {
     if (this.llamadas >= this.configuracion.maxLlamadasPorConsulta) {
       return Promise.reject(errorConsultaCostosa(this.configuracion.maxLlamadasPorConsulta));
     }

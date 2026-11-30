@@ -1,20 +1,13 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Configuracion, CONFIGURACION } from '../../config/entorno';
-import {
-  CategoriaError,
-  crearErrorNucleo,
-  ErrorNucleo,
-  leerProblemDetails,
-  leerRetryAfter,
-} from '../error-nucleo';
 import { EntradaBusqueda, EstadoVueloDetalle, MapaAsientos, ResultadoBusqueda } from '../modelo';
-import { LlamadaCore, RpcDelCore } from '../../telemetria/llamada-core';
+import { RpcDelCore } from '../../telemetria/llamada-core';
 import { Observabilidad, OBSERVABILIDAD } from '../../telemetria/observabilidad';
 import { NORMALIZADOR_REST } from '../normalizacion';
 import { ContextoLlamada, NucleoVuelos, SondaNucleo } from '../nucleo-vuelos';
+import { aErrorNucleo, cabecerasRest, pedirRest, PREFIJO_REST } from './peticion-rest';
 
-/** Prefijo de todas las URLs del core (servers del OpenAPI). */
-export const PREFIJO_REST = '/flights/v1';
+export { PREFIJO_REST };
 
 /** Cuánto espera /health/ready a que el core conteste su /health. */
 const ESPERA_SALUD_MAXIMA_MS = 3000;
@@ -99,61 +92,26 @@ export class NucleoRest implements NucleoVuelos, SondaNucleo {
   }
 
   private cabeceras(contexto: ContextoLlamada): Record<string, string> {
-    return {
-      Accept: 'application/json',
-      'X-Request-Id': contexto.requestId,
-      'X-Correlation-Id': contexto.correlationId,
-    };
+    return cabecerasRest(contexto);
   }
 
-  private async pedir(
+  private pedir(
     rpc: RpcDelCore,
     contexto: ContextoLlamada,
     ruta: string,
     opciones: RequestInit,
   ): Promise<unknown> {
-    // Un span CLIENT por llamada real, y un traceparent NUEVO en la cabecera (mismo trace-id,
-    // parent = ese span); el tracestate del gateway pasa intacto si venía
-    const llamada = LlamadaCore.abrir(
-      this.observabilidad,
-      'rest',
+    return pedirRest(
+      {
+        base: this.base,
+        timeoutMs: this.configuracion.timeoutMs,
+        observabilidad: this.observabilidad,
+      },
       rpc,
-      contexto.traza,
-      contexto.requestId,
+      contexto,
+      ruta,
+      opciones,
     );
-    const cabeceras: Record<string, string> = { ...(opciones.headers as Record<string, string>) };
-    if (llamada.traceparent) cabeceras.traceparent = llamada.traceparent;
-    if (llamada.tracestate) cabeceras.tracestate = llamada.tracestate;
-    try {
-      // El plazo cubre la respuesta completa: cabeceras y cuerpo
-      const respuesta = await fetch(`${this.base}${ruta}`, {
-        ...opciones,
-        headers: cabeceras,
-        redirect: 'error',
-        signal: AbortSignal.timeout(this.configuracion.timeoutMs),
-      });
-      const texto = await respuesta.text();
-      llamada.terminar(respuesta.status);
-      if (!respuesta.ok) throw aErrorNucleo(respuesta, texto);
-      try {
-        return JSON.parse(texto);
-      } catch {
-        throw crearErrorNucleo('INTERNAL', null, {
-          problemCode: 'CORE_BAD_RESPONSE',
-          status: 502,
-          causa: 'respuesta del core inválida: el cuerpo no es JSON',
-        });
-      }
-    } catch (error) {
-      if (error instanceof ErrorNucleo) throw error;
-      const errorDeRed = aErrorDeRed(error);
-      // Sin respuesta: el plazo vencido es timeout; lo demás, unavailable
-      llamada.terminar(
-        undefined,
-        errorDeRed.categoria === 'DEADLINE_EXCEEDED' ? 'timeout' : 'unavailable',
-      );
-      throw errorDeRed;
-    }
   }
 }
 
@@ -163,42 +121,4 @@ function sinNulos(objeto: object): object {
   );
 }
 
-function categoriaDeStatus(status: number): CategoriaError {
-  if (status === 400) return 'INVALID_ARGUMENT';
-  if (status === 404) return 'NOT_FOUND';
-  if (status === 413 || status === 429) return 'RESOURCE_EXHAUSTED';
-  if (status === 502 || status === 503) return 'UNAVAILABLE';
-  if (status === 504) return 'DEADLINE_EXCEEDED';
-  return 'INTERNAL';
-}
-
-/** Un status HTTP de error con su ProblemDetails (si el cuerpo lo es) pasa a error de dominio. */
-export function aErrorNucleo(respuesta: Response, cuerpo: string): ErrorNucleo {
-  let problema: ReturnType<typeof leerProblemDetails> | null = null;
-  try {
-    problema = leerProblemDetails(JSON.parse(cuerpo));
-  } catch {
-    // Un proxy (Render dormido, 502) responde HTML: se explica solo por el status
-  }
-  return crearErrorNucleo(categoriaDeStatus(respuesta.status), problema, {
-    status: respuesta.status,
-    retryAfter: leerRetryAfter(respuesta.headers.get('retry-after')),
-    causa: `HTTP ${respuesta.status}`,
-  });
-}
-
-/** Sin respuesta: plazo vencido (AbortSignal.timeout) o conexión imposible. */
-function aErrorDeRed(error: unknown): ErrorNucleo {
-  // Se lee `name` sin `instanceof Error`: el DOMException del plazo puede venir de otro realm
-  const nombre =
-    typeof error === 'object' &&
-    error !== null &&
-    typeof (error as { name?: unknown }).name === 'string'
-      ? (error as { name: string }).name
-      : '';
-  if (nombre === 'TimeoutError' || nombre === 'AbortError') {
-    return crearErrorNucleo('DEADLINE_EXCEEDED', null, { causa: 'plazo vencido' });
-  }
-  // El mensaje de fetch puede traer la dirección del core: solo se anota el tipo de error
-  return crearErrorNucleo('UNAVAILABLE', null, { causa: `sin conexión (${nombre || 'error'})` });
-}
+export { aErrorNucleo };

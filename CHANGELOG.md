@@ -4,6 +4,37 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 [SemVer](https://semver.org/lang/es/). El detalle de cada fase (decisiones, hallazgos y commits)
 está en [docs/PLAN.md](docs/PLAN.md).
 
+## [0.4.0] - 2026-11-30
+
+Fase F3b: la superficie móvil suma tres lecturas **autenticadas** de los viajes del usuario. Es la
+única excepción a "solo lecturas públicas" y está acotada: solo lecturas que el core ya expone con
+token, solo en `/graphql/mobile` y por un puerto aparte. El esquema web no cambia.
+
+### Fase F3b · Lecturas autenticadas de la móvil
+
+- **`myTrips(first, after)`**, **`trip(bookingId)`** y **`boardingPasses(bookingId)`** en
+  `schema.movil.graphql` (solo agregados: `schema:breaking` limpio). `Trip` con itinerarios, pasajeros
+  (id, tipo y nombre) y `checkIn { state, opensAt, closesAt, segments }`; `BoardingPass` con el
+  pasajero y el vuelo cruzados con el detalle. Ver [docs/GRAPHQL-MOVIL.md](docs/GRAPHQL-MOVIL.md).
+- **Token:** el BFF reenvía `Authorization` tal cual al core por REST, sin verificarlo ni guardarlo.
+  Sin él, `UNAUTHENTICATED` sin llamar al core. Nunca va a logs, spans, métricas ni errores, y la
+  respuesta lleva `Cache-Control: no-store`.
+- **Puerto `NucleoViajes`** (solo REST: `GET /bookings`, `/bookings/{id}`,
+  `/bookings/{id}/boarding-passes`). `NucleoVuelos` y su paridad grpc/rest no cambian; la petición
+  HTTP al core pasa a `rest/peticion-rest.ts`, compartida.
+- **Errores:** 401 → `UNAUTHENTICATED`, 403 → `FORBIDDEN` (solo en estas lecturas), 404 → siempre
+  `Trip not found` (`BOOKING_NOT_FOUND`), exista o no la reserva; 400/429/5xx como el resto.
+- **Ventana de check-in** calculada con la regla del core y las variables nuevas
+  `CHECKIN_OPENS_HOURS_BEFORE` (48) y `CHECKIN_CLOSES_MINUTES_BEFORE` (60), con el `Reloj`.
+- **Sin N+1 por defecto:** `myTrips` es una llamada; los campos de detalle por viaje se cargan solo si
+  se piden, por lotes de a lo sumo 4 y contra `CORE_MAX_LLAMADAS_POR_CONSULTA`.
+- **Configuración:** `CORE_REST_URL` también es obligatoria con `CORE_TRANSPORT=grpc` si la superficie
+  móvil está encendida; nuevo `RATE_LIMIT_TRIPS_MAX` (60) por operación.
+- **Telemetría:** `myTrips`, `trip` y `boardingPasses` en `graphql_root_fields_total`; `ListBookings`,
+  `GetBooking` y `GetBoardingPasses` en la métrica del cliente. Nada de ids, PNR ni usuarios.
+- **Pruebas:** `test/viajes.spec.ts`, `test/ventana-checkin.spec.ts` y un core REST falso de reservas;
+  7 mutaciones nuevas (41 de 41 detectadas); `smoke.sh` comprueba las lecturas autenticadas.
+
 ## [0.3.1] - 2026-11-30
 
 Fase B2: el BFF propaga `X-Correlation-Id`, el id que el gateway ya maneja, para que el mismo id viaje

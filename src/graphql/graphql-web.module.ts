@@ -6,6 +6,7 @@ import { LimitadorPeticiones } from '../limites/limitador';
 import { LimitesModule } from '../limites/limites.module';
 import { NucleoModule } from '../nucleo/nucleo.module';
 import { NUCLEO_VUELOS, NucleoVuelos } from '../nucleo/nucleo-vuelos';
+import { NUCLEO_VIAJES, NucleoViajes } from '../nucleo/viajes';
 import { Observabilidad, OBSERVABILIDAD } from '../telemetria/observabilidad';
 import { EscalarFecha, EscalarInstante } from './escalares';
 import { opcionesApollo } from './opciones-apollo';
@@ -21,16 +22,17 @@ import { SegmentoResolver } from './resolvers/segmento.resolver';
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [NucleoModule, LimitesModule],
-      inject: [CONFIGURACION, NUCLEO_VUELOS, LimitadorPeticiones, OBSERVABILIDAD],
+      inject: [CONFIGURACION, NUCLEO_VUELOS, NUCLEO_VIAJES, LimitadorPeticiones, OBSERVABILIDAD],
       useFactory: (
         configuracion: Configuracion,
         nucleo: NucleoVuelos,
+        viajes: NucleoViajes | null,
         limitador: LimitadorPeticiones,
         observabilidad: Observabilidad,
       ): ApolloDriverConfig =>
         opcionesApollo(
           { superficie: 'web', esquema: 'schema.graphql', modulo: GraphqlWebModule },
-          { configuracion, nucleo, limitador, observabilidad },
+          { configuracion, nucleo, viajes, limitador, observabilidad },
         ),
     }),
   ],

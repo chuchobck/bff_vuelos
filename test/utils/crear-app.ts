@@ -17,7 +17,9 @@ export function configuracionDePrueba(
     NODE_ENV: 'test',
     CORE_TRANSPORT: core.transporte,
     CORE_GRPC_URL: core.configuracion().grpcUrl,
-    CORE_REST_URL: core.configuracion().restUrl,
+    // Con grpc, las lecturas autenticadas de la móvil van por REST: sin un core REST de viajes,
+    // un puerto cerrado (las pruebas de viajes pasan el suyo en `ajustes.restUrl`)
+    CORE_REST_URL: core.configuracion().restUrl ?? 'http://127.0.0.1:9',
     // Plazos cortos: las pruebas de timeout no esperan los 8 s de producción
     CORE_TIMEOUT_MS: '1500',
   });

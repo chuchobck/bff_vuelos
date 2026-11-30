@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import { GraphQLError, GraphQLFormattedError } from 'graphql';
 import { correlationIdActual, requestIdActual } from '../common/contexto-peticion';
 import { CategoriaError, ErrorNucleo } from '../nucleo/error-nucleo';
-import { CODIGOS } from './errores';
+import { CODIGOS, MENSAJE_SIN_AUTENTICACION } from './errores';
 
 const logger = new Logger('Errores');
 
@@ -63,6 +63,19 @@ const TRADUCCIONES: Readonly<Record<CategoriaError, Traduccion>> = {
     mensajePorDefecto: '',
     conReintento: false,
   },
+  // Lecturas autenticadas: mensajes fijos, nunca el detail del core (podría hablar del token)
+  UNAUTHENTICATED: {
+    code: CODIGOS.UNAUTHENTICATED,
+    mensaje: MENSAJE_SIN_AUTENTICACION,
+    mensajePorDefecto: '',
+    conReintento: false,
+  },
+  PERMISSION_DENIED: {
+    code: CODIGOS.FORBIDDEN,
+    mensaje: 'This session is not allowed to read trips',
+    mensajePorDefecto: '',
+    conReintento: false,
+  },
 };
 
 /** Los errores que nacen en GraphQL o en Apollo, sin `problemCode` ni `status` propios. */
@@ -77,7 +90,17 @@ const STATUS_GRAPHQL: Readonly<Record<string, number>> = {
   QUERY_TOO_DEEP: 400,
   QUERY_TOO_EXPENSIVE: 400,
   TOO_MANY_REQUESTS: 429,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
 };
+
+/** Lo que es culpa del cliente no va al log como aviso (un token vencido es lo normal). */
+const ERRORES_DEL_CLIENTE: ReadonlySet<CategoriaError> = new Set([
+  'NOT_FOUND',
+  'INVALID_ARGUMENT',
+  'UNAUTHENTICATED',
+  'PERMISSION_DENIED',
+]);
 
 function desdeNucleo(error: ErrorNucleo, formateado: GraphQLFormattedError): GraphQLFormattedError {
   const t = TRADUCCIONES[error.categoria];
@@ -97,7 +120,7 @@ function desdeNucleo(error: ErrorNucleo, formateado: GraphQLFormattedError): Gra
     logger.error(
       `${requestIdActual() ?? '-'} core INTERNAL ${error.problemCode} status=${error.status} ${error.message}`,
     );
-  } else if (error.categoria !== 'NOT_FOUND' && error.categoria !== 'INVALID_ARGUMENT') {
+  } else if (!ERRORES_DEL_CLIENTE.has(error.categoria)) {
     logger.warn(
       `${requestIdActual() ?? '-'} core ${error.categoria} ${error.problemCode} status=${error.status}`,
     );

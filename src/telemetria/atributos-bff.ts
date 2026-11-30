@@ -11,7 +11,15 @@ import { filtrarAtributos } from '../observabilidad/atributos';
  *   cualquier otro nombre, incluido un alias o un campo inventado, es `__other__`.
  * - `rpc.system`: grpc. `rpc.service` y `rpc.method`: los del proto del core. `rpc.grpc.status_code`: 0 a 16.
  */
-export const CAMPOS_RAIZ_DEL_ESQUEMA = ['searchFlights', 'seatMap', 'flightStatus'] as const;
+export const CAMPOS_RAIZ_DEL_ESQUEMA = [
+  'searchFlights',
+  'seatMap',
+  'flightStatus',
+  // Las lecturas autenticadas de la móvil (F3b)
+  'myTrips',
+  'trip',
+  'boardingPasses',
+] as const;
 export const OTRO = '__other__';
 
 export const SERVICIO_RPC = 'quinde.flights.v1.FlightsService';

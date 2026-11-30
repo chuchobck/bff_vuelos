@@ -12,7 +12,11 @@ export type CategoriaError =
   | 'UNAVAILABLE'
   | 'DEADLINE_EXCEEDED'
   | 'RESOURCE_EXHAUSTED'
-  | 'INTERNAL';
+  | 'INTERNAL'
+  // Solo las lecturas autenticadas de la móvil (ViajesRest): el token del usuario no sirve (401)
+  // o no le alcanza (403). En las públicas, un 401/403 del core es INTERNAL.
+  | 'UNAUTHENTICATED'
+  | 'PERMISSION_DENIED';
 
 export interface ParametroInvalido {
   name: string;
@@ -68,6 +72,8 @@ export const SIN_PROBLEMA: Readonly<
   DEADLINE_EXCEEDED: { problemCode: 'CORE_TIMEOUT', status: 504 },
   RESOURCE_EXHAUSTED: { problemCode: 'RATE_LIMIT_EXCEEDED', status: 429 },
   INTERNAL: { problemCode: 'CORE_ERROR', status: 500 },
+  UNAUTHENTICATED: { problemCode: 'UNAUTHENTICATED', status: 401 },
+  PERMISSION_DENIED: { problemCode: 'FORBIDDEN', status: 403 },
 };
 
 /** Un `retry-after` válido en segundos (entero de 1 a un día); cualquier otra cosa, null. */
