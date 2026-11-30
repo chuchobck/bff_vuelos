@@ -3,16 +3,16 @@
 Lo que el BFF agrega encima del módulo del estándar (`src/observabilidad/`, copia tal cual del
 gateway; ver su README). Aquí está todo lo que depende de Express, de Apollo o del core.
 
-| Archivo                    | Qué hace                                                                                                                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `observabilidad.ts`        | `Observabilidad`: las trazas, las métricas y el servidor de `/metrics`. Se crea ANTES que la app (el SDK siempre arranca) y se cierra con ella                                        |
-| `middleware.ts`            | El PRIMER middleware de Express: X-Request-Id, span SERVER (hijo del `traceparent` del gateway), `X-Trace-Id`, métrica del servidor. La plantilla de ruta sale de un conjunto cerrado |
-| `plugin-observabilidad.ts` | Plugin de Apollo: span INTERNAL por operación, `graphql_root_fields_total`, `graphql_errors_total` y `bff_core_calls_per_query`                                                       |
-| `llamada-core.ts`          | Una llamada real al core: span CLIENT, `traceparent` nuevo hacia el core y `http_client_request_duration_seconds{upstream="core"}`                                                    |
-| `atributos-bff.ts`         | Los atributos que el BFF agrega a la lista cerrada del estándar (`graphql.*`, `rpc.*`), cada uno con un conjunto cerrado de valores                                                   |
-| `metricas-bff.ts`          | Las métricas propias, con etiquetas acotadas (un campo del esquema o `__other__`; un code de la lista o `__other__`)                                                                  |
-| `logger-json.ts`           | Logger de la app: una línea JSON con `requestId`, `traceId` y `spanId` del contexto activo                                                                                            |
-| `observacion.ts`           | Lo que se guarda en `res.locals.observacion` para pasar el contexto por encima del parser del cuerpo                                                                                  |
+| Archivo                    | Qué hace                                                                                                                                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `observabilidad.ts`        | `Observabilidad`: las trazas, las métricas y el servidor de `/metrics`. Se crea ANTES que la app (el SDK siempre arranca) y se cierra con ella                                                           |
+| `middleware.ts`            | El PRIMER middleware de Express: X-Request-Id y X-Correlation-Id, span SERVER (hijo del `traceparent` del gateway), `X-Trace-Id`, métrica del servidor. La plantilla de ruta sale de un conjunto cerrado |
+| `plugin-observabilidad.ts` | Plugin de Apollo: span INTERNAL por operación, `graphql_root_fields_total`, `graphql_errors_total` y `bff_core_calls_per_query`                                                                          |
+| `llamada-core.ts`          | Una llamada real al core: span CLIENT, `traceparent` nuevo hacia el core y `http_client_request_duration_seconds{upstream="core"}`                                                                       |
+| `atributos-bff.ts`         | Los atributos que el BFF agrega a la lista cerrada del estándar (`graphql.*`, `rpc.*`), cada uno con un conjunto cerrado de valores                                                                      |
+| `metricas-bff.ts`          | Las métricas propias, con etiquetas acotadas (un campo del esquema o `__other__`; un code de la lista o `__other__`)                                                                                     |
+| `logger-json.ts`           | Logger de la app: una línea JSON con `requestId`, `correlationId`, `traceId` y `spanId` del contexto activo                                                                                              |
+| `observacion.ts`           | Lo que se guarda en `res.locals.observacion` para pasar el contexto por encima del parser del cuerpo                                                                                                     |
 
 ## Por qué hay atributos aparte (y no se editó `atributos.ts`)
 
