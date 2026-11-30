@@ -3,12 +3,16 @@
 ```mermaid
 flowchart LR
     M([Marketplace<br/>frontend]) -- "GraphQL · POST /graphql<br/>X-Device-Fingerprint, X-Request-Id, X-Correlation-Id" --> B
-    APP([App móvil<br/>React Native]) -- "GraphQL · POST /graphql/mobile<br/>X-Device-Fingerprint, X-Request-Id, X-Correlation-Id" --> BM
+    APP([App móvil<br/>React Native]) -- "GraphQL · POST /graphql/mobile<br/>X-Device-Fingerprint, X-Request-Id, X-Correlation-Id<br/>Authorization (solo myTrips · trip · boardingPasses)" --> BM
 
     subgraph BFF["BFF GraphQL (este repo · un proceso · sin estado ni base de datos)"]
         direction TB
         B["Superficie web · schema.graphql<br/>protecciones · límites (contadores web)"] --> R["Resolvers web<br/>searchFlights · seatMap · flightStatus<br/>+ FlightSegment.seatMap (perezoso)"]
         BM["Superficie mobile · schema.movil.graphql<br/>protecciones · límites (contadores mobile)"] --> RM["Resolvers móviles<br/>searchFlights · flightStatus"]
+        BM --> RV["Resolvers de viajes (F3b)<br/>myTrips · trip · boardingPasses<br/>+ ventana de check-in (Reloj)"]
+        RV --> CV["ClienteViajes por petición<br/>Authorization · DataLoader · tope de llamadas"]
+        CV --> PV{{"Puerto NucleoViajes"}}
+        PV --> VR["ViajesRest"]
         R --> L["resolvers/consultas.ts<br/>(la lógica de cada lectura, una vez)"]
         RM --> L
         L --> C["ClienteNucleo por petición<br/>DataLoader · tope de llamadas · request id"]
@@ -19,14 +23,41 @@ flowchart LR
 
     G -- "gRPC interno<br/>quinde.flights.v1<br/>(CORE_TRANSPORT=grpc)" --> API
     RE -- "REST /flights/v1<br/>(CORE_TRANSPORT=rest)" --> API
+    VR -- "REST /flights/v1/bookings…<br/>con el Authorization del usuario<br/>(siempre, CORE_REST_URL)" --> API
     API["Quinde · API de Vuelos<br/>(core · NestJS + PostgreSQL)"] --> DB[(PostgreSQL)]
 
     M -. "compra autenticada:<br/>hold, reservas, pagos (REST directo)" .-> API
+    APP -. "escrituras: check-in, compra (REST directo)" .-> API
 ```
 
 El marketplace y la app móvil hacen **una** consulta GraphQL al BFF, cada uno en su superficie; el BFF la resuelve contra el core con las
-tres lecturas públicas (`SearchFlights`, `GetSeatMap`, `GetFlightStatus`). La compra autenticada no
-pasa por aquí: sigue por REST directo al core (línea punteada).
+tres lecturas públicas (`SearchFlights`, `GetSeatMap`, `GetFlightStatus`) y, solo en la móvil, las tres
+lecturas autenticadas de los viajes del usuario. Toda escritura (compra, check-in) no pasa por aquí:
+sigue por REST directo al core (líneas punteadas).
+
+## Lecturas autenticadas de la móvil (F3b)
+
+`myTrips`, `trip` y `boardingPasses` ([GRAPHQL-MOVIL.md](GRAPHQL-MOVIL.md)) son la única excepción a
+"solo lecturas públicas", y está acotada: solo lecturas que el core ya expone con token, solo en la
+superficie móvil, y por un puerto aparte.
+
+- **Puerto aparte (`NucleoViajes`), solo REST.** El gRPC del core no tiene estas lecturas, así que no
+  hay paridad grpc/rest que mantener y `NucleoVuelos` no cambia. Con `CORE_TRANSPORT=grpc`,
+  `CORE_REST_URL` pasa a ser obligatoria si la móvil está encendida (sin ella, el BFF no arranca). La
+  petición HTTP (plazo, span CLIENT, `traceparent`, errores) es la misma que la de `NucleoRest`
+  (`rest/peticion-rest.ts`).
+- **El token no es del BFF.** Se lee `Authorization` solo en `/graphql/mobile`, vive solo dentro del
+  `ClienteViajes` de la petición y se reenvía tal cual; el core lo verifica y aplica la propiedad de la
+  reserva. Sin token no hay llamada (`UNAUTHENTICATED`). Un 404 es siempre el mismo (ajena e
+  inexistente no se distinguen).
+- **Sin caché entre usuarios.** Los DataLoader son de la petición; no hay ninguna otra caché, y la
+  respuesta lleva `Cache-Control: no-store`.
+- **Perezoso y con tope.** `myTrips` es una llamada; cada campo de detalle que se pida por viaje
+  (`checkIn`, `passengers`, `itineraries`...) cuesta el detalle de ese viaje, por lotes de a lo sumo 4,
+  contra el mismo `CORE_MAX_LLAMADAS_POR_CONSULTA`.
+- **La ventana de check-in la calcula el BFF** con la regla del core y las mismas variables
+  (`CHECKIN_OPENS_HOURS_BEFORE`, `CHECKIN_CLOSES_MINUTES_BEFORE`) y el `Reloj`; es informativa: el core
+  decide al hacer el check-in, por REST directo.
 
 ## Por qué un BFF
 
@@ -122,6 +153,7 @@ Tres detalles de Nest/Express que no son obvios:
 | Limitador propio (~50 líneas) y no `@nestjs/throttler`            | Hace falta contar por operación raíz (los alias son varias operaciones), todo o nada, y con el `Reloj` inyectable; el almacén del throttler usa `Date.now()`. Detalle en [`limitador.ts`](../src/limites/limitador.ts) |
 | El límite es por proceso, en memoria                              | Hoy hay una instancia (Render free). Con varias haría falta un almacén compartido                                                                                                                                      |
 | Schema-first                                                      | `schema.graphql` y `schema.movil.graphql` son los contratos: se revisan en el diff y `schema:breaking` los compara con `main`                                                                                          |
+| Lecturas autenticadas por un puerto aparte, solo REST             | El gRPC del core no las tiene; mezclarlas con `NucleoVuelos` rompería su paridad grpc/rest. El BFF reenvía el token y no lo verifica: una sola fuente de verdad (el core)                                              |
 | Dos superficies en un proceso, no un BFF móvil aparte             | La app necesita su propio contrato, no su propio servicio: lo demás (core, errores, telemetría, protecciones) es igual y se comparte                                                                                   |
 | `/health` no mira el core                                         | Que el core duerma no debe reiniciar el BFF; `/health/ready` sí lo mira                                                                                                                                                |
 | Los enums obligatorios sin valor conocido son un error, no `null` | Un `null` en un campo `!` rompería a los clientes sin decir por qué; el error nombra el campo y queda en el log                                                                                                        |

@@ -1,6 +1,6 @@
 # Plan del BFF — Quinde · BFF GraphQL de Vuelos
 
-Actualizado: 2026-11-30 (cierre de la fase B2, X-Correlation-Id) · Este archivo se actualiza al cerrar cada fase.
+Actualizado: 2026-11-30 (cierre de la fase F3b, lecturas autenticadas de la móvil) · Este archivo se actualiza al cerrar cada fase.
 
 El BFF es el segundo repositorio del dominio de vuelos de RDA2: el core
 ([`backend_vuelos`](https://github.com/chuchobck/backend_vuelos)) expone un gRPC interno (fase R2-1)
@@ -8,12 +8,13 @@ y este BFF GraphQL lo consume para el marketplace.
 
 ## Avance
 
-| Fase                           | Estado                                                                                                 | Verificado                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R2-2. BFF GraphQL (v0.1.0)     | Hecha con un core falso (2026-10-15); falta probarla contra el core real y desplegarla                 | `npm run lint`, `format:check` y `build` limpios en cada commit; `npm test`: 12 suites, 316 pruebas pasan y 1 se omite a propósito (un número como monto solo cabe en REST). Se rompieron a propósito 11 comportamientos y en todos falló al menos una prueba (abajo). `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST. Con solo las dependencias de producción (`npm ci --omit=dev`) arranca `dist/main.js` |
-| 7b. Observabilidad (v0.2.0)    | Hecha (2026-10-21); falta el PR fusionado y el span del core (fase 7c)                                 | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 17 suites, 412 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 11 de 11 mutaciones detectadas. Verificación real: gateway (`main`) → BFF (esta rama) → core real (`main`, PostgreSQL 16, gRPC) con un recolector OTLP falso: una búsqueda con mapas dio una sola traza de 14 spans (abajo)                                                                            |
-| F3a. Superficie móvil (v0.3.0) | Hecha (2026-11-29) con un core falso; falta el PR fusionado, la ruta del gateway y el core real        | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 18 suites, 470 pruebas pasan y 1 se omite a propósito (las 413 de antes, sin tocarlas). `npm run test:mutaciones`: **MUT**. `scripts/smoke.sh` pasa contra el BFF compilado sin core, con un core falso por gRPC y por REST, y con `BFF_SURFACES=web` y `=mobile`                                                                                                                        |
-| B2. X-Correlation-Id (v0.3.1)  | Hecha (2026-11-30) con un core falso; falta el PR fusionado y probarla con el gateway y el core reales | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 20 suites, 533 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 34 de 34 detectadas (8 nuevas). `schema:breaking` limpio en los dos esquemas. `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST                                                                                                                         |
+| Fase                             | Estado                                                                                                 | Verificado                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2-2. BFF GraphQL (v0.1.0)       | Hecha con un core falso (2026-10-15); falta probarla contra el core real y desplegarla                 | `npm run lint`, `format:check` y `build` limpios en cada commit; `npm test`: 12 suites, 316 pruebas pasan y 1 se omite a propósito (un número como monto solo cabe en REST). Se rompieron a propósito 11 comportamientos y en todos falló al menos una prueba (abajo). `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST. Con solo las dependencias de producción (`npm ci --omit=dev`) arranca `dist/main.js` |
+| 7b. Observabilidad (v0.2.0)      | Hecha (2026-10-21); falta el PR fusionado y el span del core (fase 7c)                                 | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 17 suites, 412 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 11 de 11 mutaciones detectadas. Verificación real: gateway (`main`) → BFF (esta rama) → core real (`main`, PostgreSQL 16, gRPC) con un recolector OTLP falso: una búsqueda con mapas dio una sola traza de 14 spans (abajo)                                                                            |
+| F3a. Superficie móvil (v0.3.0)   | Hecha (2026-11-29) con un core falso; falta el PR fusionado, la ruta del gateway y el core real        | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 18 suites, 470 pruebas pasan y 1 se omite a propósito (las 413 de antes, sin tocarlas). `npm run test:mutaciones`: **MUT**. `scripts/smoke.sh` pasa contra el BFF compilado sin core, con un core falso por gRPC y por REST, y con `BFF_SURFACES=web` y `=mobile`                                                                                                                        |
+| B2. X-Correlation-Id (v0.3.1)    | Hecha (2026-11-30) con un core falso; falta el PR fusionado y probarla con el gateway y el core reales | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 20 suites, 533 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 34 de 34 detectadas (8 nuevas). `schema:breaking` limpio en los dos esquemas. `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST                                                                                                                         |
+| F3b. Viajes en la móvil (v0.4.0) | Hecha (2026-11-30) con un core falso; falta el PR fusionado y probarla con el core y el gateway reales | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 22 suites, 606 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 41 de 41 detectadas (7 nuevas). `schema:breaking`: solo agregados en la móvil, la web sin cambios. `scripts/smoke.sh` pasa contra el BFF compilado sin core y con cores falsos por gRPC y por REST, con y sin `SMOKE_TOKEN`                                                                            |
 
 ## Qué se hizo (por paso del encargo)
 
@@ -33,6 +34,93 @@ y este BFF GraphQL lo consume para el marketplace.
 | 12. Compatibilidad | `schema:breaking` con `@graphql-inspector/cli`                                                               | `scripts/schema-breaking.sh`                                                                     |
 | 13. Entrega        | Dockerfile, CI, `render.yaml`, `smoke.sh`, `DEPLOY.md`                                                       | raíz, `.github/`, `scripts/`                                                                     |
 | 14. Docs           | README, ARQUITECTURA, GRAPHQL, VERIFICACION-LOCAL, PLAN, CHANGELOG                                           | `docs/`                                                                                          |
+
+## Fase F3b — Lecturas autenticadas de la móvil (`myTrips`, `trip`, `boardingPasses`)
+
+La app muestra los viajes del usuario, su ventana de check-in y sus pases de abordar. CLAUDE.md decía
+"solo lecturas públicas": esta fase lo cambia con una excepción acotada (solo lecturas que el core ya
+expone con token, solo en `/graphql/mobile`, por un puerto aparte y solo REST). El check-in y la compra
+siguen por REST directo al core.
+
+| Paso                   | Qué                                                                                                                                                    | Dónde                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| 1. Configuración       | `CHECKIN_OPENS_HOURS_BEFORE`/`CHECKIN_CLOSES_MINUTES_BEFORE` (48/60, rangos del core); `CORE_REST_URL` obligatoria con grpc si la móvil está encendida | `src/config/entorno.ts`, `.env.example`, `docs/DEPLOY.md`                                   |
+| 2. Puerto y adaptador  | `NucleoViajes` + `ViajesRest`: Authorization reenviado, 401/403/404 propios; petición REST compartida; normalizador que descarta datos personales      | `src/nucleo/viajes.ts`, `rest/viajes-rest.ts`, `rest/peticion-rest.ts`, `normalizacion.ts`  |
+| 3. Esquema y resolvers | Tres consultas, `ClienteViajes` por petición (DataLoader, tope 4, contador común), ventana de check-in, límites y telemetría                           | `schema.movil.graphql`, `cliente-viajes.ts`, `movil/viajes*.ts`, `movil/ventana-checkin.ts` |
+| 4. Pruebas             | Core REST falso de reservas, 43 + 22 pruebas, 7 mutaciones, smoke                                                                                      | `test/`, `scripts/`                                                                         |
+| 5. Docs                | CLAUDE.md (alcance), GRAPHQL-MOVIL, ARQUITECTURA, README, GRAPHQL, CHANGELOG 0.4.0 y este plan                                                         | `docs/`                                                                                     |
+
+### Lo que dice el core (backend_vuelos 942b619) frente al encargo
+
+Se leyeron los DTO (`reserva/dto/respuesta-reserva.dto.ts`, `consulta-reservas.dto.ts`,
+`pase-abordar/dto/pase-abordar.dto.ts`, `busqueda/dto/respuesta-busqueda.dto.ts`), los controladores,
+`checkin.service.ts`, `config/entorno.ts` y `contracts/vuelos-openapi.yaml`. Coincide con el encargo
+salvo:
+
+1. **`barcodeType`** puede ser `AZTEC`, `PDF417` o `QR` (el encargo decía solo `PDF417`). El esquema
+   publica los tres.
+2. **Los itinerarios del detalle son `ItineraryOption`** completos (`stopsCount`, `pricingOptions` con
+   solo la familia vendida y `pricePerPassengerType` vacío; segmentos con `layoverMinutes`, aerolíneas,
+   `aircraft` y `status`). Se reutilizan los tipos de la búsqueda tal cual.
+3. **`PassengerItem` trae mucho más** (`associatedAdultId`, documento, vencimiento, nacimiento,
+   nacionalidad, género, contacto, asientos, equipaje). Solo salen id, tipo y nombre.
+4. **El detalle trae `tickets` y `changes`**: no se publican (no hacen falta para mostrar el viaje).
+5. **El OpenAPI no marca como obligatorios los campos de `BookingListResponse.items`** y su `status` es
+   texto libre; el DTO del core los manda siempre y con el enum. El BFF sigue al DTO.
+6. **El check-in del core exige además la reserva `CONFIRMED`** (si no, 409). El BFF marca `CLOSED` las
+   reservas `CANCELLED`, `CANCELLATION_PENDING` y `FAILED`; las pendientes muestran la ventana del vuelo.
+7. **Los rangos de las variables** en el core son 2-168 horas y 15-90 minutos; el BFF valida los mismos.
+8. **Sin check-in, la lista de pases es vacía** y los infantes no tienen pase propio.
+9. **`departureDate` del resumen es la fecha local** de la primera salida, que el core calcula con la
+   zona del aeropuerto; el detalle solo trae instantes UTC. Por eso `trip` completa `origin`,
+   `destination` y `departureDate` con `GET /bookings?pnr=` (una llamada más, solo si se piden).
+10. **El core ya responde el mismo 404** para una reserva ajena y una inexistente; el BFF lo iguala de
+    todos modos (mensaje y código fijos) para no depender de eso.
+
+### Qué se verificó
+
+- `npm test`: 22 suites, 606 pasan. Nuevas: `test/viajes.spec.ts` (43) y `test/ventana-checkin.spec.ts`
+  (22), con un core REST falso de reservas que reproduce las reglas del core (y, a propósito, distingue
+  en su 404 lo ajeno de lo inexistente). Camino feliz y paginación por gRPC y por REST; sin token
+  (`UNAUTHENTICATED`, el core falso sin llamadas); 401/403/404/400/429/500/502/503/504 y core caído;
+  Authorization idéntico en el core y nunca en logs, errores, métricas ni spans; A y B a la vez sin
+  cruzarse; sin caché entre peticiones; la ventana en 48 h y 60 min exactos y con un vuelo cancelado;
+  el esquema web sin las consultas; grpc + `CORE_REST_URL` funciona y sin ella no arranca.
+- Mutaciones (41 de 41): no reenviar Authorization, loguearlo, 404 distinto según exista o no, caché
+  del detalle entre usuarios, ventana corrida una hora (unitaria e integrada) y exponer el documento.
+- `schema:breaking`: 13 agregados en la móvil, ningún cambio que rompa; la web, sin cambios.
+- Smoke contra `dist/main.js`: sin core; con cores falsos por gRPC (reservas aparte) y por REST (un solo
+  `CORE_REST_URL`), con `SMOKE_TOKEN`. curl a mano: `trip` + `boardingPasses` en una consulta; el
+  usuario B pidiendo una reserva de A recibe `Trip not found`; ni el token, ni el PNR, ni el barcode en
+  los logs de los tres BFF; sin `CORE_REST_URL` con grpc, el BFF no arranca y lo explica.
+
+### Decisiones tomadas sin consultar
+
+1. **`TOO_MANY_REQUESTS` y no `RATE_LIMITED`** para un 429 del core: es el `code` que ya usa todo el BFF
+   (también la web); dos códigos para lo mismo confundirían a la app. Lleva `retryAfter`.
+2. **`first` fuera de 1-50 es `BAD_USER_INPUT`**, no se recorta en silencio; `after` se valida con el
+   formato de cursor del core y `bookingId` como uuid, sin llamar al core.
+3. **`TripConnection { nodes, pageInfo }`** sin `edges`: el core pagina por página y no da un cursor por
+   elemento. Las tres raíces son nullables, como pidió el encargo (volverlas `!` después no rompe).
+4. **401/403 solo se traducen en las lecturas autenticadas.** En las públicas siguen siendo
+   `INTERNAL_SERVER_ERROR` (allí son un BFF mal configurado), y sus pruebas no cambiaron.
+5. **`CORE_REST_URL` es obligatoria con grpc solo si la móvil está encendida**: con `BFF_SURFACES=web`
+   no hace falta.
+6. **`RATE_LIMIT_TRIPS_MAX`** (60, nueva): un contador por operación y por IP para cada una de las tres.
+7. **Concurrencia 4** para los detalles de varios viajes en una consulta.
+8. **CORS no cambia:** `Authorization` sigue sin estar permitido desde un navegador (la app es nativa y
+   no usa CORS; una web con token sería otra decisión).
+9. **`Cache-Control: no-store`** lo pone el BFF con token; Apollo 4 ya lo manda en toda respuesta sin
+   pistas de caché, así que no se pudo probar que sin token falte.
+10. **Un commit sin subir se corrigió** (`commit --amend`): tenía un error de lint en el script de
+    mutaciones; nada subido se reescribió.
+11. **Rama `feat/bff-movil-viajes`**, la del encargo.
+
+### Qué no se pudo verificar
+
+- **Con el core real**: los DTO se leyeron, pero no se llamó a un core con tokens reales (los tokens
+  los emite otro servicio). Tampoco por el gateway.
+- **CI de GitHub** hasta que corra en el pull request.
 
 ## Fase B2 — X-Correlation-Id
 
@@ -328,8 +416,17 @@ una ventana) y el escalar `Date` rechazaba los años menores a 100 (`Date.UTC` l
 ## Pendiente y riesgos
 
 - **Probar contra el core real** por gRPC y por REST: `docs/VERIFICACION-LOCAL.md`.
-- **F3b:** autenticación (el BFF solo reenvía el token) y las operaciones de compra en la móvil; el mapa
-  de asientos entra con ellas. **La ruta `/graphql/mobile` en el gateway**, en su propia fase.
+- **Compra en la móvil**: el mapa de asientos entra con ella; las escrituras siguen por REST directo.
+  **La ruta `/graphql/mobile` en el gateway**, en su propia fase (con `Authorization` intacto).
+- **Desfase de la ventana de check-in.** `Trip.checkIn` se calcula en el BFF con
+  `CHECKIN_OPENS_HOURS_BEFORE` y `CHECKIN_CLOSES_MINUTES_BEFORE`; el core decide con las suyas. Si no
+  valen lo mismo en los dos despliegues, la app dirá "abierto" y el core responderá 409 (o al revés).
+  También depende de los relojes: el del BFF y el del core deben estar sincronizados (NTP); un
+  desfase de segundos solo se nota en los bordes. Lo ideal, en otra fase: que el core publique la
+  ventana (un campo en `BookingDetail`, o el `GET` del estado de check-in del kiosko para la app).
+- **Una lista con detalle por viaje es cara.** `myTrips { nodes { checkIn } }` cuesta 1 + N llamadas;
+  con el tope de 10 por consulta, una página de 10 viajes con detalle falla con `QUERY_TOO_EXPENSIVE`.
+  La lista de la app debe pedir solo el resumen y el detalle al abrir un viaje.
 - **El orden de los módulos GraphQL importa** (decisión 3 de F3a): quien agregue una superficie debe
   registrar antes la de ruta más larga. Una prueba lo vigila para la móvil.
 - **Desplegar en Render** y correr `scripts/smoke.sh` contra el despliegue (`docs/DEPLOY.md`).
@@ -357,4 +454,4 @@ una ventana) y el escalar `Date` rechazaba los años menores a 100 (`Date.UTC` l
 
 Un commit por paso (o por grupo pequeño), cada uno con `lint`, `format:check` y `build` limpios:
 `git log --oneline` en la rama `feat/r2-bff` (R2-2), en la de la fase 7b y en
-`claude/bff-mobile-surface-lendxi` (F3a) y `feat/correlation-id` (B2).
+`claude/bff-mobile-surface-lendxi` (F3a) `feat/correlation-id` (B2) y `feat/bff-movil-viajes` (F3b).

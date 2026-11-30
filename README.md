@@ -53,7 +53,8 @@ curl -s localhost:4000/graphql -H 'content-type: application/json' \
   -d '{"query":"{ flightStatus(flightNumber: \"AV1500\", date: \"2026-10-22\") { status } }"}'
 ```
 
-Si falta una variable obligatoria (`NODE_ENV`, `CORE_TRANSPORT`, y `CORE_REST_URL` con `rest`) o una
+Si falta una variable obligatoria (`NODE_ENV`, `CORE_TRANSPORT`, y `CORE_REST_URL` con `rest` o con
+`grpc` y la superficie móvil encendida) o una
 tiene un formato inválido, el BFF **no arranca** y el error nombra la variable, nunca su valor. Todas
 están comentadas en [`.env.example`](.env.example) y en [docs/DEPLOY.md](docs/DEPLOY.md).
 
@@ -62,6 +63,9 @@ están comentadas en [`.env.example`](.env.example) y en [docs/DEPLOY.md](docs/D
 - **Tres consultas:** `searchFlights`, `seatMap` y `flightStatus`, con los nombres del contrato del
   core en camelCase. Extra de agregación: `FlightSegment.seatMap`, perezoso (solo llama al core si
   la consulta lo pide) y con un DataLoader por petición.
+- **Viajes del usuario en la app** (solo `/graphql/mobile`): `myTrips`, `trip` y `boardingPasses`,
+  con la ventana de check-in. El BFF reenvía `Authorization` al core por REST sin verificarlo ni
+  guardarlo; sin él, `UNAUTHENTICATED`. Ver [docs/GRAPHQL-MOVIL.md](docs/GRAPHQL-MOVIL.md).
 - **Dos transportes** detrás de un mismo puerto (`NucleoVuelos`), que devuelven exactamente la misma
   forma: enums sin prefijo, lo que falta como `null`, el dinero siempre como texto.
 - **Errores con una sola forma:** `extensions { code, problemCode, status, requestId, correlationId, retryAfter?,
