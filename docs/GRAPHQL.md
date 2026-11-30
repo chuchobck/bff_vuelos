@@ -158,7 +158,8 @@ Todo error lleva la misma forma, venga del core, de GraphQL o del BFF:
         "code": "NOT_FOUND",
         "problemCode": "FLIGHT_STATUS_NOT_AVAILABLE",
         "status": 404,
-        "requestId": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f"
+        "requestId": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "correlationId": "corr-4f2a9b1c-7d3e-4a5b-9c6d-1e2f3a4b5c6d"
       }
     }
   ],
@@ -168,7 +169,8 @@ Todo error lleva la misma forma, venga del core, de GraphQL o del BFF:
 
 `code` es el que decide el cliente; `problemCode` es el `code` del ProblemDetails del core (o uno del
 BFF si el core no lo mandó); `status`, el HTTP equivalente; `requestId`, el mismo de la cabecera
-`X-Request-Id` (y el de los logs); `retryAfter` (segundos) aparece en `SERVICE_UNAVAILABLE` y
+`X-Request-Id` (y el de los logs); `correlationId`, el de `X-Correlation-Id` (el mismo de punta a
+punta: ver "Los ids de una petición"); `retryAfter` (segundos) aparece en `SERVICE_UNAVAILABLE` y
 `TOO_MANY_REQUESTS`; `invalidParams` (`[{ name, reason }]`), en `BAD_USER_INPUT` del core. Nunca hay
 stack ni mensajes internos del core.
 
@@ -224,8 +226,23 @@ POST /graphql                                         SERVER    (hijo del span d
   de esa llamada) junto a `x-request-id`; con REST, la cabecera `traceparent`. Se propaga aunque no haya
   exportador y aunque la traza no se muestree (bit `00`). `tracestate` pasa intacto si el gateway lo mandó y
   cabe en el tope de W3C.
-- La respuesta lleva `X-Trace-Id` (el trace-id); `requestId`, `traceId` y `spanId` van en cada línea de
-  log.
+- La respuesta lleva `X-Trace-Id` (el trace-id); `requestId`, `correlationId`, `traceId` y `spanId` van
+  en cada línea de log de la petición.
+
+**Los ids de una petición.** Tres ids distintos, cada uno por su cabecera; ninguno toma el valor de
+otro y ninguno hace que se rechace una petición. Valen igual en `/graphql` y `/graphql/mobile`, y con
+gRPC o REST hacia el core.
+
+| Id                 | Quién lo genera                                                                                                                                            | Formato aceptado del cliente                               | Por dónde viaja                                                                                                                                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `X-Correlation-Id` | El cliente; si falta o no cumple, el gateway (`corr-<uuid>`); si llega al BFF sin él o inválido, el BFF con la misma regla. Repetido: vale el primer valor | `^[A-Za-z0-9._:-]{1,100}$` (el del gateway)                | Cliente → gateway → BFF → core, **el mismo** en todo el camino: cabecera de respuesta `X-Correlation-Id`, metadata gRPC `x-correlation-id` o cabecera REST `X-Correlation-Id`, `extensions.correlationId` y `correlationId` en cada línea de log. **No** va a los spans (abajo) |
+| `X-Request-Id`     | Cada servicio, para su petición: el BFF toma el del cliente si cumple; si no, un UUID                                                                      | `^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$` (el del core)          | BFF → core (metadata `x-request-id` / cabecera `X-Request-Id`), cabecera de respuesta, `extensions.requestId`, `requestId` en cada log y atributo `quinde.request_id` de los spans                                                                                              |
+| trace-id (W3C)     | El gateway (`traceparent`); sin él, el BFF abre una traza nueva                                                                                            | `traceparent` W3C válido (con `TRACE_TRUST_INCOMING=true`) | `traceparent` nuevo en cada llamada al core, cabecera `X-Trace-Id` de la respuesta y `traceId` en cada log                                                                                                                                                                      |
+
+`quinde.correlation_id` **no** es un atributo de span: no está en la lista cerrada del estándar
+(`src/observabilidad/atributos.ts`, copia del gateway) y el BFF no lo agrega por su cuenta. Para pasar
+de una traza a sus logs, sirve el `traceId`; para buscar todo lo de un id de correlación, los logs. Si
+el estándar lo admite, entra en el span SERVER (ver `docs/PLAN.md`, fase B2).
 
 **Métricas**, en `METRICS_PORT` (aparte del puerto público; el ingress no lo expone), solo `GET /metrics`:
 

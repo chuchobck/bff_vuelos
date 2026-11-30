@@ -75,8 +75,10 @@ curl -s localhost:4000/graphql/mobile -H 'content-type: application/json' \
 
 - **Cabeceras:** las de la web. `X-Device-Fingerprint` (8 a 128 letras, dígitos o `. _ : + / = -`) es
   obligatoria en `searchFlights`; en la app conviene un id de instalación estable. `X-Request-Id`
-  opcional (vuelve en la respuesta y en cada error); la respuesta trae también `X-Trace-Id`.
-- **Errores:** la misma forma que la web (`extensions { code, problemCode, status, requestId, ... }`,
+  y `X-Correlation-Id` opcionales (los dos vuelven en la respuesta y en cada error; el de correlación
+  llega igual al core, ver [GRAPHQL.md](GRAPHQL.md#observabilidad)); la respuesta trae también
+  `X-Trace-Id`.
+- **Errores:** la misma forma que la web (`extensions { code, problemCode, status, requestId, correlationId, ... }`,
   ver [GRAPHQL.md](GRAPHQL.md#errores)). Pedir `seatMap` es `GRAPHQL_VALIDATION_FAILED` (400).
 - **Protecciones:** las mismas: profundidad máxima 8, sin lotes, cuerpo de hasta 100 kB, protección
   CSRF de Apollo, introspección y landing apagados en `production` salvo `GRAPHQL_INTROSPECTION=true`.

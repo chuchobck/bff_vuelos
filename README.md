@@ -64,10 +64,10 @@ están comentadas en [`.env.example`](.env.example) y en [docs/DEPLOY.md](docs/D
   la consulta lo pide) y con un DataLoader por petición.
 - **Dos transportes** detrás de un mismo puerto (`NucleoVuelos`), que devuelven exactamente la misma
   forma: enums sin prefijo, lo que falta como `null`, el dinero siempre como texto.
-- **Errores con una sola forma:** `extensions { code, problemCode, status, requestId, retryAfter?,
+- **Errores con una sola forma:** `extensions { code, problemCode, status, requestId, correlationId, retryAfter?,
 invalidParams? }`, sin stack ni mensajes internos del core.
-- **Trazabilidad:** `X-Request-Id` (el del cliente si es válido) viaja al core, a la respuesta, a
-  los errores y al log de acceso. `X-Device-Fingerprint` es obligatoria en `searchFlights` y nunca
+- **Trazabilidad:** `X-Request-Id` (el del cliente si es válido) y `X-Correlation-Id` (el mismo de
+  punta a punta, reglas del gateway) viajan al core, a la respuesta, a los errores y a los logs. `X-Device-Fingerprint` es obligatoria en `searchFlights` y nunca
   sale en un log ni en un error.
 - **Observabilidad** (estándar de Quinde, fase 7b): trazas W3C que continúan la del gateway, con un span
   por petición, uno por operación GraphQL y uno por llamada real al core (que recibe un `traceparent`

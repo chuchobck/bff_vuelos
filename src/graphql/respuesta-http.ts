@@ -1,12 +1,12 @@
 import { Response } from 'express';
 import { observacionDe } from '../telemetria/observacion';
 import { superficieDe } from './superficies';
-import { requestIdDe } from './trazabilidad';
+import { correlationIdDe, requestIdDe } from './trazabilidad';
 
 /**
  * Responde un error HTTP con la forma de un error GraphQL (`{ errors: [...] }`), para lo que se
  * rechaza antes de llegar a Apollo: el límite global, un cuerpo demasiado grande o roto, un lote.
- * Lleva el mismo `extensions` que el resto: code, problemCode, status y requestId.
+ * Lleva el mismo `extensions` que el resto: code, problemCode, status, requestId y correlationId.
  */
 export function responderErrorGraphQL(
   res: Response,
@@ -33,6 +33,7 @@ export function responderErrorGraphQL(
           problemCode: error.problemCode,
           status,
           requestId: requestIdDe(res),
+          correlationId: correlationIdDe(res),
           ...(error.retryAfter === undefined ? {} : { retryAfter: error.retryAfter }),
         },
       },

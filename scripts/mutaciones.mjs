@@ -35,6 +35,11 @@ const OPCIONES_APOLLO = 'src/graphql/opciones-apollo.ts';
 const ESQUEMA_MOVIL = 'src/graphql/schema.movil.graphql';
 const RESOLVER_MOVIL = 'src/graphql/movil/consultas-movil.resolver.ts';
 const SUPERFICIES_PRUEBA = 'test/superficies.spec.ts';
+const CORRELACION = 'src/common/correlation-id.ts';
+const ERRORES_GRAPHQL = 'src/graphql/errores-graphql.ts';
+const LOGGER_JSON = 'src/telemetria/logger-json.ts';
+const CORRELACION_PRUEBA = 'test/correlacion.spec.ts';
+const CORRELACION_UNITARIA = 'test/correlation-id.spec.ts';
 
 /** nombre, cambios por archivo [{ archivo, cambios: [buscar, reemplazar] }], prueba y filtro (-t) que debe fallar. */
 const MUTACIONES = [
@@ -426,6 +431,110 @@ const MUTACIONES = [
     ],
     prueba: SUPERFICIES_PRUEBA,
     filtro: 'sale genérico, sin el detalle',
+  },
+  // --- las de la fase B2 (X-Correlation-Id) ------------------------------------------------------
+  {
+    nombre: 'correlacion-grpc: la llamada gRPC al core no manda x-correlation-id',
+    archivos: [
+      {
+        archivo: NUCLEO_GRPC,
+        cambios: [['    metadata.set(METADATA.correlationId, contexto.correlationId);\n', '']],
+      },
+    ],
+    prueba: CORRELACION_PRUEBA,
+    filtro: 'core por grpc.*el core recibe el mismo id',
+  },
+  {
+    nombre: 'correlacion-rest: la llamada REST al core no manda X-Correlation-Id',
+    archivos: [
+      {
+        archivo: NUCLEO_REST,
+        cambios: [["      'X-Correlation-Id': contexto.correlationId,\n", '']],
+      },
+    ],
+    prueba: CORRELACION_PRUEBA,
+    filtro: 'core por rest.*el core recibe el mismo id',
+  },
+  {
+    nombre: 'correlacion-invalida: se acepta cualquier texto como X-Correlation-Id',
+    archivos: [
+      {
+        archivo: CORRELACION,
+        cambios: [
+          [
+            "typeof primero === 'string' && FORMATO_CORRELATION_ID.test(primero)",
+            "typeof primero === 'string'",
+          ],
+        ],
+      },
+    ],
+    prueba: CORRELACION_PRUEBA,
+    filtro: 'un id inválido no llega al core',
+  },
+  {
+    nombre: 'correlacion-invalida-unitaria: correlacionDe deja pasar un id inválido',
+    archivos: [
+      {
+        archivo: CORRELACION,
+        cambios: [
+          [
+            "typeof primero === 'string' && FORMATO_CORRELATION_ID.test(primero)",
+            "typeof primero === 'string'",
+          ],
+        ],
+      },
+    ],
+    prueba: CORRELACION_UNITARIA,
+    filtro: 'un corr-<uuid> nuevo',
+  },
+  {
+    nombre: 'correlacion-mezclada: el core recibe el request id como id de correlación',
+    archivos: [
+      {
+        archivo: NUCLEO_REST,
+        cambios: [
+          [
+            "      'X-Correlation-Id': contexto.correlationId,",
+            "      'X-Correlation-Id': contexto.requestId,",
+          ],
+        ],
+      },
+    ],
+    prueba: CORRELACION_PRUEBA,
+    filtro: 'core por rest.*no se confunden',
+  },
+  {
+    nombre: 'correlacion-sin-error: los errores GraphQL no llevan extensions.correlationId',
+    archivos: [
+      {
+        archivo: ERRORES_GRAPHQL,
+        cambios: [['      ...(correlationId ? { correlationId } : {}),\n', '']],
+      },
+    ],
+    prueba: CORRELACION_PRUEBA,
+    filtro: 'un error del core llega con extensions.correlationId',
+  },
+  {
+    nombre: 'correlacion-sin-log: las líneas de log no llevan correlationId',
+    archivos: [{ archivo: LOGGER_JSON, cambios: [['        ...campoCorrelacion(),\n', '']] }],
+    prueba: CORRELACION_PRUEBA,
+    filtro: 'el log de la petición lleva correlationId',
+  },
+  {
+    nombre: 'correlacion-repetida: con la cabecera repetida se toman los valores juntados con coma',
+    archivos: [
+      {
+        archivo: TRAZABILIDAD,
+        cambios: [
+          [
+            'correlacionDe(req.headersDistinct[CABECERA_CORRELATION_ID])',
+            'correlacionDe(req.headers[CABECERA_CORRELATION_ID])',
+          ],
+        ],
+      },
+    ],
+    prueba: CORRELACION_PRUEBA,
+    filtro: 'cabecera repetida: vale el primer valor',
   },
 ];
 

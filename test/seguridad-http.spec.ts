@@ -239,19 +239,20 @@ describe('seguridad HTTP del BFF', () => {
       const r = await request(app.servidor).options('/graphql').set({
         origin: ORIGEN,
         'access-control-request-method': 'POST',
-        'access-control-request-headers': 'content-type,x-request-id,x-device-fingerprint',
+        'access-control-request-headers':
+          'content-type,x-request-id,x-correlation-id,x-device-fingerprint',
       });
 
       expect(r.status).toBe(204);
       expect(r.headers['access-control-allow-origin']).toBe(ORIGEN);
       expect(r.headers['access-control-allow-headers']).toBe(
-        'content-type,x-request-id,x-device-fingerprint',
+        'content-type,x-request-id,x-correlation-id,x-device-fingerprint',
       );
       expect(r.headers['access-control-allow-methods']).toBe('GET,POST');
       expect(r.headers['access-control-allow-credentials']).toBeUndefined();
     });
 
-    it('la respuesta expone x-request-id, x-trace-id y retry-after al navegador', async () => {
+    it('la respuesta expone x-request-id, x-correlation-id, x-trace-id y retry-after al navegador', async () => {
       const r = await request(app.servidor)
         .post('/graphql')
         .set({ origin: ORIGEN, 'content-type': 'application/json' })
@@ -259,7 +260,7 @@ describe('seguridad HTTP del BFF', () => {
 
       expect(r.headers['access-control-allow-origin']).toBe(ORIGEN);
       expect(r.headers['access-control-expose-headers']).toBe(
-        'x-request-id,x-trace-id,retry-after',
+        'x-request-id,x-correlation-id,x-trace-id,retry-after',
       );
     });
 
@@ -291,7 +292,7 @@ describe('seguridad HTTP del BFF', () => {
       });
 
       expect(r.headers['access-control-allow-headers']).toBe(
-        'content-type,x-request-id,x-device-fingerprint',
+        'content-type,x-request-id,x-correlation-id,x-device-fingerprint',
       );
       expect(r.headers['access-control-allow-headers']).not.toContain('authorization');
     });

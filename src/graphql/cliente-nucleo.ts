@@ -16,7 +16,8 @@ export interface ClaveMapa {
 }
 
 /**
- * El core visto desde una petición GraphQL. Lleva el x-request-id y la huella de la petición, y
+ * El core visto desde una petición GraphQL. Lleva el x-request-id, el x-correlation-id y la huella
+ * de la petición, y
  * cuenta cada llamada: al pasar CORE_MAX_LLAMADAS_POR_CONSULTA, la siguiente falla con
  * QUERY_TOO_EXPENSIVE sin llegar al core. Se crea uno por petición, nunca se comparte.
  *
@@ -31,6 +32,8 @@ export class ClienteNucleo {
     private readonly nucleo: NucleoVuelos,
     private readonly configuracion: Pick<Configuracion, 'maxLlamadasPorConsulta'>,
     private readonly requestId: string,
+    /** X-Correlation-Id de la petición: va al core en cada llamada, junto al request id. */
+    private readonly correlationId: string,
     private readonly huella: string | undefined,
     /** De qué operación cuelga cada llamada al core; se evalúa al llamar, no al construir. */
     private readonly traza: () => TrazaDeLlamada | undefined = () => undefined,
@@ -43,6 +46,7 @@ export class ClienteNucleo {
             this.contar(() =>
               this.nucleo.mapaAsientos(clave.offerId, clave.segmentId, {
                 requestId: this.requestId,
+                correlationId: this.correlationId,
                 traza: this.traza(),
               }),
             ).catch((error: unknown) =>
@@ -63,6 +67,7 @@ export class ClienteNucleo {
     return this.contar(() =>
       this.nucleo.buscarVuelos(entrada, {
         requestId: this.requestId,
+        correlationId: this.correlationId,
         huella: this.huella,
         traza: this.traza(),
       }),
@@ -77,6 +82,7 @@ export class ClienteNucleo {
     return this.contar(() =>
       this.nucleo.estadoVuelo(flightNumber, date, {
         requestId: this.requestId,
+        correlationId: this.correlationId,
         traza: this.traza(),
       }),
     );

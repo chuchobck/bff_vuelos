@@ -53,7 +53,7 @@ describe.each(TRANSPORTES)('superficie móvil POST /graphql/mobile (core por %s)
         itineraries: [{ origin: 'UIO', destination: 'GYE', departureDate: '2026-10-22' }],
         passengers: { adults: 1 },
       },
-      { requestId: 'prueba-dominio-01', huella: HUELLA },
+      { requestId: 'prueba-dominio-01', correlationId: 'corr-dominio-01', huella: HUELLA },
     );
     expect(enMovil.body.data!.searchFlights).toEqual(dominio);
     expect(enMovil.body.data!.searchFlights.offers[0].offerId).toBe(OFFER_ID);
@@ -68,7 +68,10 @@ describe.each(TRANSPORTES)('superficie móvil POST /graphql/mobile (core por %s)
     const enMovil = await consultar(app.servidor, Q_ESTADO, movil);
     const dominio = await app.app
       .get<NucleoVuelos>(NUCLEO_VUELOS)
-      .estadoVuelo('AV1500', '2026-10-22', { requestId: 'prueba-dominio-01' });
+      .estadoVuelo('AV1500', '2026-10-22', {
+        requestId: 'prueba-dominio-01',
+        correlationId: 'corr-dominio-01',
+      });
 
     expect(enMovil.body.errors).toBeUndefined();
     expect(enMovil.body.data).toEqual(web.body.data);
@@ -124,14 +127,20 @@ describe.each(TRANSPORTES)('superficie móvil POST /graphql/mobile (core por %s)
     core.responder('status', error);
     const enMovil = await consultar(app.servidor, Q_ESTADO, movil);
 
-    const sinRequestId = (r: Respuesta) =>
-      r.body.errors!.map(({ extensions: { requestId: _id, ...resto }, ...e }) => ({
-        ...e,
-        extensions: resto,
-      }));
+    // Los dos ids son de cada petición; lo demás tiene que ser igual
+    const sinIds = (r: Respuesta) =>
+      r.body.errors!.map(
+        ({ extensions: { requestId: _id, correlationId: _correlacion, ...resto }, ...e }) => ({
+          ...e,
+          extensions: resto,
+        }),
+      );
     expect(enMovil.body.errors![0].extensions).toMatchObject({ code: 'NOT_FOUND', status: 404 });
     expect(enMovil.body.errors![0].extensions.requestId).toBe(enMovil.headers['x-request-id']);
-    expect(sinRequestId(enMovil)).toEqual(sinRequestId(web));
+    expect(enMovil.body.errors![0].extensions.correlationId).toBe(
+      enMovil.headers['x-correlation-id'],
+    );
+    expect(sinIds(enMovil)).toEqual(sinIds(web));
   });
 });
 
@@ -397,6 +406,7 @@ describe('protecciones de /graphql/mobile en production', () => {
     expect(r.body.errors![0].extensions).toEqual({
       ...web.body.errors![0].extensions,
       requestId: r.headers['x-request-id'],
+      correlationId: r.headers['x-correlation-id'],
     });
     expect(r.body.errors![0].extensions.code).toBe('INTERNAL_SERVER_ERROR');
     expect(JSON.stringify(r.body)).not.toContain('detalle-interno-del-core');

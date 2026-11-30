@@ -1,7 +1,7 @@
 import { unwrapResolverError } from '@apollo/server/errors';
 import { Logger } from '@nestjs/common';
 import { GraphQLError, GraphQLFormattedError } from 'graphql';
-import { requestIdActual } from '../common/contexto-peticion';
+import { correlationIdActual, requestIdActual } from '../common/contexto-peticion';
 import { CategoriaError, ErrorNucleo } from '../nucleo/error-nucleo';
 import { CODIGOS } from './errores';
 
@@ -126,7 +126,8 @@ function interno(original: unknown, formateado: GraphQLFormattedError): GraphQLF
 
 /**
  * Formateador de errores de Apollo: toda respuesta de error sale con la misma forma,
- * `extensions { code, problemCode, status, requestId, retryAfter?, invalidParams? }`, sin stack.
+ * `extensions { code, problemCode, status, requestId, correlationId, retryAfter?, invalidParams? }`,
+ * sin stack.
  *
  * - `ErrorNucleo` (del core): se traduce con TRADUCCIONES.
  * - `GraphQLError` (de GraphQL, de Apollo o de este BFF): conserva su mensaje, que escribió este
@@ -165,8 +166,13 @@ export function formatearError(
   }
 
   const requestId = requestIdActual();
+  const correlationId = correlationIdActual();
   return {
     ...resultado,
-    extensions: { ...resultado.extensions, ...(requestId ? { requestId } : {}) },
+    extensions: {
+      ...resultado.extensions,
+      ...(requestId ? { requestId } : {}),
+      ...(correlationId ? { correlationId } : {}),
+    },
   };
 }

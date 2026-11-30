@@ -74,7 +74,7 @@ El estado de las fases está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
 - Un error del core pasa a `ErrorNucleo` leyendo `problem-code`, `problem-status`,
   `problem-details-bin` (JSON UTF-8) y `retry-after`; y los códigos sin `problem-*` que agrega
   grpc-js (`UNAVAILABLE`, `DEADLINE_EXCEEDED`, `UNIMPLEMENTED`). REST lee el ProblemDetails.
-- Toda llamada al core lleva plazo (`CORE_TIMEOUT_MS`), `x-request-id` y, en la búsqueda,
+- Toda llamada al core lleva plazo (`CORE_TIMEOUT_MS`), `x-request-id`, `x-correlation-id` y, en la búsqueda,
   `x-device-fingerprint`. Se cuenta contra `CORE_MAX_LLAMADAS_POR_CONSULTA`.
 - Un campo que cuelga de otro y cuesta una llamada (`FlightSegment.seatMap`) se resuelve perezoso,
   con el `DataLoader` de la petición; nunca se pide por adelantado.
@@ -85,7 +85,7 @@ El estado de las fases está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
   (`src/limites/`), con la hora del `Reloj` (`src/common/reloj.ts`), nunca con `Date.now()`. Cada
   superficie tiene sus contadores (la clave lleva la superficie): un abuso en una no agota la otra.
 - `x-device-fingerprint` y los datos del usuario no van a logs, errores ni respuestas. Los errores
-  nombran el campo, no el valor. El log de acceso lleva solo request id, `operationName` (si es un
+  nombran el campo, no el valor. El log de acceso lleva solo request id, correlation id, `operationName` (si es un
   identificador GraphQL), duración y llamadas al core.
 - Un error del core que no sea 400/404/429/503/504 sale como `INTERNAL_SERVER_ERROR` con mensaje
   genérico: ni el stack ni el mensaje interno del core llegan al cliente.
@@ -113,6 +113,10 @@ El estado de las fases está en `docs/PLAN.md`; los cambios, en `CHANGELOG.md`.
   `/health`, `/health/ready`, `__unmatched__`), los campos raíz del esquema (o `__other__`), los `code`
   de error conocidos (o `__other__`) y las tres RPC del core. Nunca un texto del cliente.
 - `/metrics` solo en `METRICS_PORT`, nunca en el puerto público. `METRICS_PORT` no puede ser `PORT`.
+- Dos ids que no se mezclan: `X-Request-Id` (de cada servicio, reglas del core, `src/common/request-id.ts`)
+  y `X-Correlation-Id` (el mismo de punta a punta, reglas del gateway, `src/common/correlation-id.ts`).
+  Los dos van al core, a la respuesta, a `extensions` y a cada línea de log; el de correlación no va a
+  los spans mientras `quinde.correlation_id` no esté en la lista cerrada del estándar.
 - Un atributo de span nuevo se agrega a `atributos-bff.ts` con su conjunto cerrado de valores.
 
 ## Pruebas

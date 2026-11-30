@@ -1,11 +1,13 @@
+import { context } from '@opentelemetry/api';
 import { LoggerService } from '@nestjs/common';
 import { camposDeTraza } from '../observabilidad/trazas';
+import { CLAVE_CORRELATION_ID } from './observacion';
 
 type Nivel = 'info' | 'warn' | 'error' | 'debug' | 'verbose';
 
 /**
  * El logger de la app: una línea JSON por registro (estándar de Quinde, sección 3) con
- * `requestId`, `traceId` y `spanId` de la petición en curso, tomados del contexto activo y no de
+ * `requestId`, `correlationId`, `traceId` y `spanId` de la petición en curso, tomados del contexto activo y no de
  * la petición: también los llevan las líneas de código que no la recibe. Fuera de una petición
  * (el arranque) no hay ninguno.
  *
@@ -52,7 +54,14 @@ export class LoggerJson implements LoggerService {
         ...cuerpo,
         ...(stack ? { stack } : {}),
         ...camposDeTraza(),
+        ...campoCorrelacion(),
       }),
     );
   }
+}
+
+/** El X-Correlation-Id de la petición en curso (contexto activo), o nada fuera de una petición. */
+function campoCorrelacion(): { correlationId?: string } {
+  const correlationId = context.active().getValue(CLAVE_CORRELATION_ID);
+  return typeof correlationId === 'string' ? { correlationId } : {};
 }

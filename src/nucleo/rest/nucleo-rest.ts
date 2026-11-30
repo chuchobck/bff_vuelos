@@ -99,7 +99,11 @@ export class NucleoRest implements NucleoVuelos, SondaNucleo {
   }
 
   private cabeceras(contexto: ContextoLlamada): Record<string, string> {
-    return { Accept: 'application/json', 'X-Request-Id': contexto.requestId };
+    return {
+      Accept: 'application/json',
+      'X-Request-Id': contexto.requestId,
+      'X-Correlation-Id': contexto.correlationId,
+    };
   }
 
   private async pedir(

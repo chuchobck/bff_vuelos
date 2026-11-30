@@ -5,7 +5,7 @@ import { esHuellaValida } from '../common/huella';
 import { NucleoVuelos } from '../nucleo/nucleo-vuelos';
 import { ClienteNucleo } from './cliente-nucleo';
 import { observacionDe } from '../telemetria/observacion';
-import { datosAccesoDe, requestIdDe } from './trazabilidad';
+import { correlationIdDe, datosAccesoDe, requestIdDe } from './trazabilidad';
 
 /**
  * El contexto de una petición GraphQL: se crea al llegar y no sobrevive a la respuesta. Nada
@@ -15,6 +15,8 @@ export interface ContextoGraphQL {
   req: Request;
   res: Response;
   requestId: string;
+  /** X-Correlation-Id: el del cliente (o el gateway) si es válido; si no, `corr-<uuid>`. */
+  correlationId: string;
   /**
    * La cabecera X-Device-Fingerprint tal como llegó: `undefined` si falta; `null` si hay y no
    * cumple el formato. Solo searchFlights la exige. Nunca se registra ni vuelve en un error.
@@ -32,6 +34,7 @@ export function crearContexto(
 ): ContextoGraphQL {
   // El id lo fijó middlewareRequestId al entrar: es el mismo que va al core y a la respuesta
   const requestId = requestIdDe(res);
+  const correlationId = correlationIdDe(res);
   const cabecera = req.headers['x-device-fingerprint'];
   const huella = cabecera === undefined ? undefined : esHuellaValida(cabecera) ? cabecera : null;
   // Cada llamada al core cuelga del span de la operación (que se abre al resolverla, después de
@@ -46,7 +49,14 @@ export function crearContexto(
       tracestate: observacion.tracestate,
     };
   };
-  const cliente = new ClienteNucleo(nucleo, configuracion, requestId, huella ?? undefined, traza);
+  const cliente = new ClienteNucleo(
+    nucleo,
+    configuracion,
+    requestId,
+    correlationId,
+    huella ?? undefined,
+    traza,
+  );
   datosAccesoDe(res).llamadasAlNucleo = () => cliente.totalLlamadas;
-  return { req, res, requestId, huella, nucleo: cliente };
+  return { req, res, requestId, correlationId, huella, nucleo: cliente };
 }

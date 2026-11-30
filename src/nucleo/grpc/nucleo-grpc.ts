@@ -27,6 +27,7 @@ import { OPCIONES_CARGA_PROTO, PAQUETE_GRPC, RUTA_PROTO, SERVICIO_GRPC } from '.
 /** Metadata de la petición y de un error (docs/GRPC.md del core). */
 const METADATA = {
   requestId: 'x-request-id',
+  correlationId: 'x-correlation-id',
   huella: 'x-device-fingerprint',
   problemaCodigo: 'problem-code',
   problemaStatus: 'problem-status',
@@ -54,7 +55,8 @@ interface ClienteFlights extends Client {
 
 /**
  * El core por gRPC. Carga el proto una vez, abre un solo canal (HTTP/2 multiplexa todas las
- * llamadas) y le pone a cada llamada su plazo, el x-request-id y, en la búsqueda, la huella.
+ * llamadas) y le pone a cada llamada su plazo, el x-request-id, el x-correlation-id y, en la
+ * búsqueda, la huella.
  */
 @Injectable()
 export class NucleoGrpc implements NucleoVuelos, SondaNucleo, OnModuleDestroy {
@@ -141,6 +143,7 @@ export class NucleoGrpc implements NucleoVuelos, SondaNucleo, OnModuleDestroy {
   private metadata(contexto: ContextoLlamada): Metadata {
     const metadata = new Metadata();
     metadata.set(METADATA.requestId, contexto.requestId);
+    metadata.set(METADATA.correlationId, contexto.correlationId);
     return metadata;
   }
 

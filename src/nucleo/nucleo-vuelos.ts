@@ -6,6 +6,11 @@ export interface ContextoLlamada {
   /** Va al core como x-request-id (metadata en gRPC, X-Request-Id en REST). */
   requestId: string;
   /**
+   * Va al core como x-correlation-id (metadata en gRPC, X-Correlation-Id en REST). Es otro id: el
+   * mismo de punta a punta, no el de esta petición.
+   */
+  correlationId: string;
+  /**
    * Solo la búsqueda la manda (x-device-fingerprint / X-Device-Fingerprint). Nunca se registra.
    */
   huella?: string;

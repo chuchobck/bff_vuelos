@@ -13,7 +13,11 @@ import { BUSQUEDA, ESTADO_VUELO, MAPA_ASIENTOS, OFFER_ID, SEGMENT_ID_1 } from '.
 import { CoreFalso, crearCoreFalso } from './utils/core-falso';
 import { configuracionDePrueba } from './utils/crear-app';
 
-const CTX = { requestId: 'paridad-0001', huella: 'huella-de-paridad-01' };
+const CTX = {
+  requestId: 'paridad-0001',
+  correlationId: 'corr-paridad-0001',
+  huella: 'huella-de-paridad-01',
+};
 const ENTRADA = {
   itineraries: [{ origin: 'UIO', destination: 'GYE', departureDate: '2026-10-22' }],
   passengers: { adults: 1, infants: null },

@@ -2,8 +2,8 @@
 
 ```mermaid
 flowchart LR
-    M([Marketplace<br/>frontend]) -- "GraphQL · POST /graphql<br/>X-Device-Fingerprint, X-Request-Id" --> B
-    APP([App móvil<br/>React Native]) -- "GraphQL · POST /graphql/mobile<br/>X-Device-Fingerprint, X-Request-Id" --> BM
+    M([Marketplace<br/>frontend]) -- "GraphQL · POST /graphql<br/>X-Device-Fingerprint, X-Request-Id, X-Correlation-Id" --> B
+    APP([App móvil<br/>React Native]) -- "GraphQL · POST /graphql/mobile<br/>X-Device-Fingerprint, X-Request-Id, X-Correlation-Id" --> BM
 
     subgraph BFF["BFF GraphQL (este repo · un proceso · sin estado ni base de datos)"]
         direction TB
@@ -99,7 +99,8 @@ Tres detalles de Nest/Express que no son obvios:
 
 ## Qué pasa con una consulta
 
-1. `X-Request-Id` se fija (el del cliente si es válido; si no, un UUID) y vuelve en la respuesta.
+1. `X-Request-Id` se fija (el del cliente si es válido; si no, un UUID) y `X-Correlation-Id` también
+   (el del cliente o el gateway si es válido; si no, `corr-<uuid>`); los dos vuelven en la respuesta.
 2. helmet, CORS, **límite global por IP y superficie** (100/min) y cuerpo de hasta 100 kB.
 3. Apollo parsea y valida: **profundidad máxima 8**, sin lotes, sin introspección en production.
 4. **Límite por operación raíz**, por IP y por superficie (`searchFlights` 20/min, `seatMap` 60,
@@ -107,10 +108,11 @@ Tres detalles de Nest/Express que no son obvios:
 5. Se crea el contexto de la petición: request id, huella, contador de llamadas y DataLoader.
 6. Los resolvers piden al core solo lo que la consulta selecciona. `FlightSegment.seatMap` es
    **perezoso**: si la consulta no lo pide, no hay llamada a `GetSeatMap`.
-7. Cada llamada al core lleva plazo (`CORE_TIMEOUT_MS`), `x-request-id` y, en la búsqueda, la huella;
+7. Cada llamada al core lleva plazo (`CORE_TIMEOUT_MS`), `x-request-id`, `x-correlation-id` y, en la
+   búsqueda, la huella;
    al pasar `CORE_MAX_LLAMADAS_POR_CONSULTA`, la siguiente falla con `QUERY_TOO_EXPENSIVE` sin
    llegar al core.
-8. Un error pasa a `extensions { code, problemCode, status, requestId, ... }` sin stack ni mensajes
+8. Un error pasa a `extensions { code, problemCode, status, requestId, correlationId, ... }` sin stack ni mensajes
    internos; una línea de log de acceso cierra la petición.
 
 ## Decisiones

@@ -7,7 +7,8 @@
 #                                                    # como BFF_SURFACES); las otras deben dar 404
 #
 # Las comprobaciones de GraphQL corren contra cada superficie: web en /graphql y mobile en
-# /graphql/mobile (sin seatMap: en la móvil debe ser un error de validación).
+# /graphql/mobile (sin seatMap: en la móvil debe ser un error de validación). En las dos: el eco de
+# X-Request-Id y de X-Correlation-Id, y que uno inválido se reemplace sin rechazar la petición.
 #
 # Solo necesita curl. Las comprobaciones que no dependen del core corren siempre; las que sí
 # (estado de un vuelo inexistente, una búsqueda) solo si /health/ready responde 200. Sale con 1
@@ -71,6 +72,13 @@ comprobar_superficie() {
 
   graphql '{"query":"{ __typename }"}' -H 'x-request-id: mal id con espacios'
   if cabecera x-request-id | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then ok "un X-Request-Id inválido se cambia por un UUID"; else fallo "X-Request-Id inválido no se reemplazó por un UUID"; fi
+
+  graphql '{"query":"{ __typename }"}' -H "x-correlation-id: smoke-corr:$NOMBRE.0001" -H 'x-request-id: smoke-traza-0002'
+  if [ "$(cabecera x-correlation-id)" = "smoke-corr:$NOMBRE.0001" ]; then ok "X-Correlation-Id del cliente vuelve en la respuesta"; else fallo "X-Correlation-Id no vuelve ('$(cabecera x-correlation-id)')"; fi
+  if [ "$(cabecera x-request-id)" = "smoke-traza-0002" ]; then ok "X-Request-Id y X-Correlation-Id viajan cada uno por su cabecera"; else fallo "X-Request-Id cambió al mandar X-Correlation-Id ('$(cabecera x-request-id)')"; fi
+
+  graphql '{"query":"{ __typename }"}' -H 'x-correlation-id: mal id con espacios'
+  if [ "$ESTADO" = "200" ] && cabecera x-correlation-id | grep -Eq '^corr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then ok "un X-Correlation-Id inválido se cambia por corr-<uuid> (sin rechazar)"; else fallo "X-Correlation-Id inválido: HTTP $ESTADO, '$(cabecera x-correlation-id)'"; fi
 
   BUSQUEDA="{ searchFlights(input: { itineraries: [{ origin: \\\"UIO\\\", destination: \\\"GYE\\\", departureDate: \\\"$FECHA\\\" }], passengers: { adults: 1 } }) { totalOffers offers { offerId } } }"
   graphql "{\"query\":\"$BUSQUEDA\"}"

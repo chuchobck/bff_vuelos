@@ -1,6 +1,6 @@
 # Plan del BFF — Quinde · BFF GraphQL de Vuelos
 
-Actualizado: 2026-11-29 (cierre de la fase F3a, superficie móvil) · Este archivo se actualiza al cerrar cada fase.
+Actualizado: 2026-11-30 (cierre de la fase B2, X-Correlation-Id) · Este archivo se actualiza al cerrar cada fase.
 
 El BFF es el segundo repositorio del dominio de vuelos de RDA2: el core
 ([`backend_vuelos`](https://github.com/chuchobck/backend_vuelos)) expone un gRPC interno (fase R2-1)
@@ -8,11 +8,12 @@ y este BFF GraphQL lo consume para el marketplace.
 
 ## Avance
 
-| Fase                           | Estado                                                                                          | Verificado                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R2-2. BFF GraphQL (v0.1.0)     | Hecha con un core falso (2026-10-15); falta probarla contra el core real y desplegarla          | `npm run lint`, `format:check` y `build` limpios en cada commit; `npm test`: 12 suites, 316 pruebas pasan y 1 se omite a propósito (un número como monto solo cabe en REST). Se rompieron a propósito 11 comportamientos y en todos falló al menos una prueba (abajo). `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST. Con solo las dependencias de producción (`npm ci --omit=dev`) arranca `dist/main.js` |
-| 7b. Observabilidad (v0.2.0)    | Hecha (2026-10-21); falta el PR fusionado y el span del core (fase 7c)                          | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 17 suites, 412 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 11 de 11 mutaciones detectadas. Verificación real: gateway (`main`) → BFF (esta rama) → core real (`main`, PostgreSQL 16, gRPC) con un recolector OTLP falso: una búsqueda con mapas dio una sola traza de 14 spans (abajo)                                                                            |
-| F3a. Superficie móvil (v0.3.0) | Hecha (2026-11-29) con un core falso; falta el PR fusionado, la ruta del gateway y el core real | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 18 suites, 470 pruebas pasan y 1 se omite a propósito (las 413 de antes, sin tocarlas). `npm run test:mutaciones`: **MUT**. `scripts/smoke.sh` pasa contra el BFF compilado sin core, con un core falso por gRPC y por REST, y con `BFF_SURFACES=web` y `=mobile`                                                                                                                        |
+| Fase                           | Estado                                                                                                 | Verificado                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2-2. BFF GraphQL (v0.1.0)     | Hecha con un core falso (2026-10-15); falta probarla contra el core real y desplegarla                 | `npm run lint`, `format:check` y `build` limpios en cada commit; `npm test`: 12 suites, 316 pruebas pasan y 1 se omite a propósito (un número como monto solo cabe en REST). Se rompieron a propósito 11 comportamientos y en todos falló al menos una prueba (abajo). `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST. Con solo las dependencias de producción (`npm ci --omit=dev`) arranca `dist/main.js` |
+| 7b. Observabilidad (v0.2.0)    | Hecha (2026-10-21); falta el PR fusionado y el span del core (fase 7c)                                 | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 17 suites, 412 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 11 de 11 mutaciones detectadas. Verificación real: gateway (`main`) → BFF (esta rama) → core real (`main`, PostgreSQL 16, gRPC) con un recolector OTLP falso: una búsqueda con mapas dio una sola traza de 14 spans (abajo)                                                                            |
+| F3a. Superficie móvil (v0.3.0) | Hecha (2026-11-29) con un core falso; falta el PR fusionado, la ruta del gateway y el core real        | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 18 suites, 470 pruebas pasan y 1 se omite a propósito (las 413 de antes, sin tocarlas). `npm run test:mutaciones`: **MUT**. `scripts/smoke.sh` pasa contra el BFF compilado sin core, con un core falso por gRPC y por REST, y con `BFF_SURFACES=web` y `=mobile`                                                                                                                        |
+| B2. X-Correlation-Id (v0.3.1)  | Hecha (2026-11-30) con un core falso; falta el PR fusionado y probarla con el gateway y el core reales | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 20 suites, 533 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 34 de 34 detectadas (8 nuevas). `schema:breaking` limpio en los dos esquemas. `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST                                                                                                                         |
 
 ## Qué se hizo (por paso del encargo)
 
@@ -32,6 +33,64 @@ y este BFF GraphQL lo consume para el marketplace.
 | 12. Compatibilidad | `schema:breaking` con `@graphql-inspector/cli`                                                               | `scripts/schema-breaking.sh`                                                                     |
 | 13. Entrega        | Dockerfile, CI, `render.yaml`, `smoke.sh`, `DEPLOY.md`                                                       | raíz, `.github/`, `scripts/`                                                                     |
 | 14. Docs           | README, ARQUITECTURA, GRAPHQL, VERIFICACION-LOCAL, PLAN, CHANGELOG                                           | `docs/`                                                                                          |
+
+## Fase B2 — X-Correlation-Id
+
+El gateway ya usa `X-Correlation-Id` (el valor del cliente si cumple `^[A-Za-z0-9._:-]{1,100}$`; si no,
+`corr-<uuid>`; nunca rechaza). El BFF solo manejaba `x-request-id`. Ahora el mismo id viaja cliente →
+gateway → BFF → core y sale en las respuestas, los errores y los logs, en `/graphql` y
+`/graphql/mobile`, por gRPC y por REST. La tabla de los tres ids (quién lo genera, formato, por dónde
+viaja) está en [GRAPHQL.md](GRAPHQL.md#observabilidad).
+
+| Qué              | Dónde                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| Resolver el id   | `src/common/correlation-id.ts` (`correlacionDe`), `middlewareRequestId` en `trazabilidad.ts`        |
+| Contexto         | `ContextoGraphQL`, `ContextoLlamada`, `ClienteNucleo`, contexto asíncrono                           |
+| Hacia el core    | `nucleo-grpc.ts` (metadata `x-correlation-id`), `nucleo-rest.ts` (cabecera `X-Correlation-Id`)      |
+| Hacia el cliente | cabecera de respuesta, `extensions.correlationId` (`errores-graphql.ts`, `respuesta-http.ts`), CORS |
+| Logs             | `LoggerJson` lee el id del contexto de OpenTelemetry (`CLAVE_CORRELATION_ID`)                       |
+| Pruebas          | `test/correlation-id.spec.ts`, `test/correlacion.spec.ts`, 8 mutaciones, `smoke.sh`                 |
+
+### Qué se verificó
+
+- `npm test`: 20 suites, 533 pasan (25 unitarias de `correlacionDe` y 38 de punta a punta, por cada
+  combinación de transporte y superficie). El core falso registra el id que recibe por metadata o
+  cabecera: es el del cliente; sin él o con uno inválido, uno generado que es el mismo de la respuesta;
+  todas las llamadas de una consulta (búsqueda con mapas) llevan el mismo; el request id va aparte.
+- Mutaciones nuevas, todas detectadas: quitar la propagación en gRPC y en REST, aceptar un id inválido
+  (dos pruebas distintas lo atrapan), mandar el request id como id de correlación, quitarlo de los
+  errores, de los logs, y leer la cabecera repetida juntada con coma.
+- `schema:breaking`: sin cambios en los dos esquemas.
+- `smoke.sh` contra `dist/main.js` sin core y con un core falso por gRPC y por REST; curl a mano a los
+  dos endpoints (eco del id, `extensions.correlationId` en un `NOT_FOUND`, `correlationId` en el log).
+
+### Decisiones tomadas sin consultar
+
+1. **`quinde.correlation_id` no entró en los spans.** La lista cerrada del estándar
+   (`src/observabilidad/atributos.ts`) no lo tiene, y el encargo dice no agregarlo. Tampoco se abrió por
+   `atributos-bff.ts`: es un valor del cliente (aunque validado) y eso lo decide el estándar. Propuesta
+   para el gateway: agregarlo a `ATRIBUTOS_PERMITIDOS`; entonces va en el span SERVER (y el CLIENT).
+2. **Los logs lo leen del contexto de OpenTelemetry**, con una clave propia en `src/telemetria/` (la de
+   `requestId` está en `observabilidad/trazas.ts`, que no se edita). La clave es `correlationId` en todas
+   las líneas, también en las de error de Nest y del BFF.
+3. **Se resuelve en todas las rutas**, no solo en GraphQL: `/health` y los 404 también devuelven
+   `X-Correlation-Id`, igual que el request id.
+4. **Cabecera repetida:** se lee de `req.headersDistinct` (Node junta las repeticiones con coma en
+   `req.headers`). Si el primer valor no es válido se genera uno; nunca se usa el segundo.
+5. **`correlationId` es obligatorio en `ContextoLlamada`**: hubo que pasarlo en tres llamadas directas a
+   los adaptadores en las pruebas (`paridad-adaptadores.spec.ts`, `superficies.spec.ts`).
+6. **Cambiaron tres pruebas de antes** porque cambió lo que fijan: las listas de cabeceras CORS
+   (`seguridad-http.spec.ts`) y las dos que comparan un error de la móvil con el de la web, que ahora
+   descuentan también el `correlationId` (cada petición tiene el suyo).
+7. **Versión 0.3.1.**
+8. **Rama `feat/correlation-id`**, la del encargo.
+
+### Qué no se pudo verificar
+
+- **Con el gateway y el core reales**: que el core registre el `x-correlation-id` depende de que lo lea
+  (aquí solo se comprobó que le llega). No se verificó contra el código del gateway (`gateway_vuelos` no
+  está en esta sesión): las reglas se tomaron del encargo.
+- **CI de GitHub** hasta que corra en el pull request.
 
 ## Fase F3a — Superficie móvil (`POST /graphql/mobile`)
 
@@ -298,4 +357,4 @@ una ventana) y el escalar `Date` rechazaba los años menores a 100 (`Date.UTC` l
 
 Un commit por paso (o por grupo pequeño), cada uno con `lint`, `format:check` y `build` limpios:
 `git log --oneline` en la rama `feat/r2-bff` (R2-2), en la de la fase 7b y en
-`claude/bff-mobile-surface-lendxi` (F3a).
+`claude/bff-mobile-surface-lendxi` (F3a) y `feat/correlation-id` (B2).

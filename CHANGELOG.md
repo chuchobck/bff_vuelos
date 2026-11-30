@@ -4,6 +4,30 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 [SemVer](https://semver.org/lang/es/). El detalle de cada fase (decisiones, hallazgos y commits)
 está en [docs/PLAN.md](docs/PLAN.md).
 
+## [0.3.1] - 2026-11-30
+
+Fase B2: el BFF propaga `X-Correlation-Id`, el id que el gateway ya maneja, para que el mismo id viaje
+cliente → gateway → BFF → core y salga en logs y errores, en las dos superficies y con los dos
+transportes. Sin cambios en los esquemas GraphQL.
+
+### Fase B2 · X-Correlation-Id
+
+- **`src/common/correlation-id.ts`**, calcado del gateway: el valor del cliente si cumple
+  `^[A-Za-z0-9._:-]{1,100}$`; si falta o no cumple, `corr-<uuid>`; repetido, el primer valor. Nunca
+  rechaza la petición.
+- **Hacia el core:** metadata gRPC `x-correlation-id` y cabecera REST `X-Correlation-Id`, junto al
+  request id, en cada llamada. `ContextoLlamada` y `ContextoGraphQL` llevan `correlationId`; el
+  `requestId` sigue aparte.
+- **Hacia el cliente:** cabecera `X-Correlation-Id` en toda respuesta (también `/health` y los 404) y
+  `extensions.correlationId` en cada error GraphQL, sin quitar nada de lo que había. CORS la permite en
+  la petición y la expone en la respuesta.
+- **Logs:** `correlationId` en cada línea JSON de una petición.
+- **Trazas:** `quinde.correlation_id` **no** entra en los spans: no está en la lista cerrada del estándar
+  (`src/observabilidad/atributos.ts`). Queda como propuesta para el gateway.
+- **Pruebas:** `test/correlation-id.spec.ts` (unitarias) y `test/correlacion.spec.ts` (por transporte y
+  superficie); 8 mutaciones nuevas en `npm run test:mutaciones`; `scripts/smoke.sh` comprueba el eco
+  en `/graphql` y `/graphql/mobile`.
+
 ## [0.3.0] - 2026-11-29
 
 Fase F3a: la base de la superficie móvil. El BFF sirve dos superficies GraphQL en el mismo proceso,
