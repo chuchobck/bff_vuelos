@@ -5,6 +5,7 @@
 #   SMOKE_ORIGIN=https://app.example.com scripts/smoke.sh <BASE_URL>   # además comprueba CORS
 #   SMOKE_SURFACES=web scripts/smoke.sh <BASE_URL>   # solo esas superficies (por defecto web,mobile,
 #                                                    # como BFF_SURFACES); las otras deben dar 404
+#   SMOKE_TOKEN=<jwt> scripts/smoke.sh <BASE_URL>    # además lee myTrips con ese token (nunca se imprime)
 #
 # Las comprobaciones de GraphQL corren contra cada superficie: web en /graphql y mobile en
 # /graphql/mobile (sin seatMap: en la móvil debe ser un error de validación). En las dos: el eco de
@@ -93,6 +94,14 @@ comprobar_superficie() {
   if [ "$NOMBRE" = "mobile" ]; then
     graphql '{"query":"{ seatMap(offerId: \"x\", segmentId: \"y\") { segmentId } }"}'
     if [ "$ESTADO" = "400" ] && cuerpo | grep -q 'GRAPHQL_VALIDATION_FAILED'; then ok "seatMap no existe en la móvil (400 GRAPHQL_VALIDATION_FAILED)"; else fallo "seatMap en la móvil: HTTP $ESTADO"; fi
+
+    # Lecturas autenticadas (F3b): sin token, UNAUTHENTICATED sin llegar al core
+    graphql '{"query":"{ myTrips { nodes { bookingId } } }"}'
+    if cuerpo | grep -q '"code":"UNAUTHENTICATED"' && cuerpo | grep -q '"correlationId"'; then ok "myTrips sin Authorization: UNAUTHENTICATED"; else fallo "myTrips sin Authorization: $(cuerpo | head -c 200)"; fi
+    graphql '{"query":"{ trip(bookingId: \"no-es-uuid\") { pnr } }"}' -H 'authorization: Bearer smoke-token-falso'
+    if cuerpo | grep -q '"code":"BAD_USER_INPUT"'; then ok "trip con un bookingId que no es uuid: BAD_USER_INPUT"; else fallo "trip con bookingId inválido: $(cuerpo | head -c 200)"; fi
+    graphql '{"query":"{ __typename }"}' -H 'authorization: Bearer smoke-token-falso'
+    if cabecera cache-control | grep -q 'no-store'; then ok "una respuesta con Authorization lleva Cache-Control: no-store"; else fallo "con Authorization falta Cache-Control: no-store ('$(cabecera cache-control)')"; fi
   fi
 
   graphql '{"query":"{ __schema { queryType { name } } }"}'
@@ -115,6 +124,19 @@ comprobar_superficie() {
       ok "searchFlights UIO-GYE $FECHA: $(cuerpo | grep -Eo '"totalOffers":[0-9]+')"
     else
       fallo "searchFlights: HTTP $ESTADO $(cuerpo | head -c 200)"
+    fi
+
+    if [ "$NOMBRE" = "mobile" ]; then
+      # El core verifica el token: uno inventado es UNAUTHENTICATED (401 del core). Con SMOKE_TOKEN
+      # (un token real de flights:read) se leen de verdad los viajes de ese usuario
+      graphql '{"query":"{ myTrips(first: 1) { nodes { bookingId } pageInfo { hasNextPage } } }"}' -H 'authorization: Bearer smoke-token-inventado'
+      if cuerpo | grep -q '"code":"UNAUTHENTICATED"'; then ok "myTrips con un token que el core rechaza: UNAUTHENTICATED"; else fallo "myTrips con token inventado: $(cuerpo | head -c 200)"; fi
+      if [ -n "${SMOKE_TOKEN:-}" ]; then
+        graphql '{"query":"{ myTrips(first: 1) { nodes { bookingId } pageInfo { hasNextPage } } }"}' -H "authorization: Bearer $SMOKE_TOKEN"
+        if [ "$ESTADO" = "200" ] && cuerpo | grep -q '"pageInfo"' && ! cuerpo | grep -q '"errors"'; then ok "myTrips con SMOKE_TOKEN responde"; else fallo "myTrips con SMOKE_TOKEN: HTTP $ESTADO $(cuerpo | head -c 120)"; fi
+      else
+        info "sin SMOKE_TOKEN: no se lee ningún viaje real"
+      fi
     fi
   fi
 }

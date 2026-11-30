@@ -252,7 +252,10 @@ async function crearCoreGrpc(): Promise<CoreFalso> {
 
 // --- REST -------------------------------------------------------------------------------------
 
-async function crearCoreRest(): Promise<CoreFalso> {
+/** Rutas que atiende otro core falso montado dentro de este (las lecturas autenticadas). */
+export type RutasExtra = (req: IncomingMessage, res: ServerResponse, url: URL) => boolean;
+
+async function crearCoreRest(rutasExtra?: RutasExtra): Promise<CoreFalso> {
   const llamadas: LlamadaRegistrada[] = [];
   const respuestas = new Map<Operacion, RespuestaFalsa>();
   const temporizadores = new Set<NodeJS.Timeout>();
@@ -315,6 +318,7 @@ async function crearCoreRest(): Promise<CoreFalso> {
     let cuerpo = '';
     req.on('data', (trozo) => (cuerpo += trozo));
     req.on('end', () => {
+      if (rutasExtra?.(req, res, url)) return;
       const seatMap = /^\/flights\/v1\/offers\/([^/]+)\/seatmap$/.exec(ruta);
       const estado = /^\/flights\/v1\/flights\/([^/]+)\/status$/.exec(ruta);
       if (req.method === 'POST' && ruta === '/flights/v1/search') {
@@ -367,6 +371,13 @@ async function crearCoreRest(): Promise<CoreFalso> {
   };
 }
 
-export function crearCoreFalso(transporte: TransporteNucleo): Promise<CoreFalso> {
-  return transporte === 'grpc' ? crearCoreGrpc() : crearCoreRest();
+/**
+ * El core falso de las lecturas públicas. Con REST, `rutasExtra` monta en el mismo servidor otras
+ * rutas (las de `core-viajes-falso.ts`): así un solo CORE_REST_URL sirve todo, como el core real.
+ */
+export function crearCoreFalso(
+  transporte: TransporteNucleo,
+  rutasExtra?: RutasExtra,
+): Promise<CoreFalso> {
+  return transporte === 'grpc' ? crearCoreGrpc() : crearCoreRest(rutasExtra);
 }
