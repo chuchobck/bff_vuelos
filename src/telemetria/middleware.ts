@@ -1,12 +1,12 @@
 import { SpanKind, trace } from '@opentelemetry/api';
 import { NextFunction, Request, Response } from 'express';
 import { RUTAS_SUPERFICIE } from '../graphql/superficies';
-import { middlewareRequestId, requestIdDe } from '../graphql/trazabilidad';
+import { correlationIdDe, middlewareRequestId, requestIdDe } from '../graphql/trazabilidad';
 import { metodoNormalizado } from '../observabilidad/atributos';
 import { tracestateAcotado } from '../observabilidad/traceparent';
 import { CLAVE_REQUEST_ID, marcarError } from '../observabilidad/trazas';
 import { Observabilidad } from './observabilidad';
-import { ObservacionPeticion } from './observacion';
+import { CLAVE_CORRELATION_ID, ObservacionPeticion } from './observacion';
 
 export const CABECERA_TRACE_ID = 'X-Trace-Id';
 
@@ -32,9 +32,10 @@ export function plantillaDeRuta(url: string): string | undefined {
 
 /**
  * EL PRIMER middleware de la app (sección 5 del estándar). Hace, en este orden:
- *   1. fija el X-Request-Id (reglas del core; antes que todo, para que hasta un error de CORS lo lleve);
+ *   1. fija el X-Request-Id (reglas del core) y el X-Correlation-Id (reglas del gateway); antes que
+ *      todo, para que hasta un error de CORS los lleve;
  *   2. abre el span SERVER, hijo del `traceparent` del gateway (TRACE_TRUST_INCOMING; uno inválido o
- *      repetido se ignora y abre una traza nueva) y pone el request id en el contexto;
+ *      repetido se ignora y abre una traza nueva) y pone los dos ids en el contexto (los logs);
  *   3. devuelve `X-Trace-Id`;
  *   4. llama a `next()` dentro del contexto del span;
  *   5. al terminar la respuesta, nombra el span `METHOD /plantilla`, lo cierra y registra la métrica.
@@ -58,7 +59,10 @@ export function middlewareObservabilidad(obs: Observabilidad) {
       );
       const observacion: ObservacionPeticion = {
         span,
-        contexto: trace.setSpan(padre, span).setValue(CLAVE_REQUEST_ID, requestId),
+        contexto: trace
+          .setSpan(padre, span)
+          .setValue(CLAVE_REQUEST_ID, requestId)
+          .setValue(CLAVE_CORRELATION_ID, correlationIdDe(res)),
         inicio: process.hrtime.bigint(),
         bff: obs.bff,
         // El tracestate es de la traza del gateway: solo se reenvía si se continuó esa traza

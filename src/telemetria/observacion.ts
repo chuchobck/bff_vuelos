@@ -1,6 +1,13 @@
-import { Context, Span } from '@opentelemetry/api';
+import { Context, createContextKey, Span } from '@opentelemetry/api';
 import { Response } from 'express';
 import { MetricasBff } from './metricas-bff';
+
+/**
+ * Dónde va el X-Correlation-Id dentro del contexto de la petición, junto al request id del estándar
+ * (`CLAVE_REQUEST_ID`). Lo lee `LoggerJson` para ponerlo en cada línea. No es un atributo de span:
+ * `quinde.correlation_id` no está en la lista cerrada del estándar (`observabilidad/atributos.ts`).
+ */
+export const CLAVE_CORRELATION_ID = createContextKey('quinde.correlation_id');
 
 /** Lo que la observabilidad sabe de una petición; vive en `res.locals.observacion`. */
 export interface ObservacionPeticion {

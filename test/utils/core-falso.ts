@@ -45,6 +45,8 @@ export interface LlamadaRegistrada {
   operacion: Operacion;
   /** x-request-id (metadata) o X-Request-Id (cabecera). */
   requestId?: string;
+  /** x-correlation-id (metadata) o X-Correlation-Id (cabecera). */
+  correlationId?: string;
   huella?: string;
   /** traceparent y tracestate que llegaron (metadata en gRPC, cabecera en REST). */
   traceparent?: string;
@@ -174,6 +176,7 @@ async function crearCoreGrpc(): Promise<CoreFalso> {
       llamadas.push({
         operacion,
         requestId: llamada.metadata.get('x-request-id')[0] as string | undefined,
+        correlationId: llamada.metadata.get('x-correlation-id')[0] as string | undefined,
         huella: llamada.metadata.get('x-device-fingerprint')[0] as string | undefined,
         traceparent: llamada.metadata.get('traceparent')[0] as string | undefined,
         tracestate: llamada.metadata.get('tracestate')[0] as string | undefined,
@@ -274,6 +277,7 @@ async function crearCoreRest(): Promise<CoreFalso> {
     llamadas.push({
       operacion,
       requestId: req.headers['x-request-id'] as string | undefined,
+      correlationId: req.headers['x-correlation-id'] as string | undefined,
       huella: req.headers['x-device-fingerprint'] as string | undefined,
       traceparent: req.headers.traceparent as string | undefined,
       tracestate: req.headers.tracestate as string | undefined,
