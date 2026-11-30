@@ -3,7 +3,10 @@ import { Request, Response } from 'express';
 import { Configuracion } from '../config/entorno';
 import { esHuellaValida } from '../common/huella';
 import { NucleoVuelos } from '../nucleo/nucleo-vuelos';
+import { NucleoViajes } from '../nucleo/viajes';
 import { ClienteNucleo } from './cliente-nucleo';
+import { ClienteViajes } from './cliente-viajes';
+import { superficieDe } from './superficies';
 import { observacionDe } from '../telemetria/observacion';
 import { correlationIdDe, datosAccesoDe, requestIdDe } from './trazabilidad';
 
@@ -24,6 +27,11 @@ export interface ContextoGraphQL {
   huella: string | null | undefined;
   /** El core, con el request id de la petición, el tope de llamadas y el DataLoader. */
   nucleo: ClienteNucleo;
+  /**
+   * Las lecturas autenticadas (solo existen en el esquema móvil). Lleva dentro el Authorization de
+   * la petición, que no está en ningún otro lugar del contexto: nada lo puede registrar por error.
+   */
+  viajes: ClienteViajes;
 }
 
 export function crearContexto(
@@ -31,6 +39,7 @@ export function crearContexto(
   res: Response,
   nucleo: NucleoVuelos,
   configuracion: Configuracion,
+  viajes: NucleoViajes | null = null,
 ): ContextoGraphQL {
   // El id lo fijó middlewareRequestId al entrar: es el mismo que va al core y a la respuesta
   const requestId = requestIdDe(res);
@@ -58,5 +67,24 @@ export function crearContexto(
     traza,
   );
   datosAccesoDe(res).llamadasAlNucleo = () => cliente.totalLlamadas;
-  return { req, res, requestId, correlationId, huella, nucleo: cliente };
+  // El token solo se lee en la superficie móvil (la web no tiene lecturas autenticadas). Una
+  // respuesta con token es de un usuario: nadie en el camino la puede guardar
+  const autorizacion = superficieDe(res) === 'mobile' ? autorizacionDe(req) : undefined;
+  if (autorizacion !== undefined) res.setHeader('Cache-Control', 'no-store');
+  const clienteViajes = new ClienteViajes(viajes, cliente, {
+    requestId,
+    correlationId,
+    autorizacion,
+    traza,
+  });
+  return { req, res, requestId, correlationId, huella, nucleo: cliente, viajes: clienteViajes };
+}
+
+/**
+ * El header Authorization tal cual, si hay uno con algo. No se valida su forma (Bearer u otro):
+ * eso lo decide el core. Uno vacío es como no tenerlo.
+ */
+function autorizacionDe(req: Request): string | undefined {
+  const valor = req.headers.authorization;
+  return typeof valor === 'string' && valor.trim() !== '' ? valor : undefined;
 }

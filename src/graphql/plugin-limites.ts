@@ -19,6 +19,10 @@ export function topesPorOperacion(configuracion: Configuracion): Record<string, 
     searchFlights: limites.searchFlights,
     seatMap: limites.seatMap,
     flightStatus: limites.flightStatus,
+    // Las autenticadas (solo en la móvil), cada una con su contador y el mismo tope
+    myTrips: limites.viajes,
+    trip: limites.viajes,
+    boardingPasses: limites.viajes,
   };
 }
 

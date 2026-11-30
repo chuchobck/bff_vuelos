@@ -7,6 +7,9 @@
 #     `npm run schema:breaking` lo comprueba contra main (docs/GRAPHQL-MOVIL.md).
 #   - Se publica lo mínimo: lo que entra aquí ya no sale. El mapa de asientos (seatMap y
 #     FlightSegment.seatMap) entra con la fase de compra.
+#   - Tres lecturas AUTENTICADAS (myTrips, trip, boardingPasses, fase F3b): exigen Authorization, que
+#     el BFF reenvía al core sin verlo ni guardarlo. Es la única excepción a "solo lecturas
+#     públicas" (CLAUDE.md, Alcance).
 #   - Las mismas convenciones y los mismos nombres que la web y el contrato del core: dinero String
 #     ("73.92"), Date "YYYY-MM-DD", DateTime ISO 8601 UTC, enums sin prefijo; lo que el contrato
 #     permite null es nullable y lo demás no.
@@ -35,6 +38,32 @@ type Query {
   ceros a la izquierda: AV1500.
   """
   flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!
+
+  # --- Lecturas autenticadas (F3b) ------------------------------------------------------------
+  # Exigen el header HTTP Authorization (el token del usuario): el BFF lo reenvía tal cual al core,
+  # que lo verifica y solo devuelve reservas del usuario. Sin él: UNAUTHENTICATED, sin llamar al
+  # core. Una reserva ajena o inexistente es NOT_FOUND, con el mismo mensaje.
+
+  """
+  Los viajes (reservas) del usuario, del más reciente al más viejo (GET /bookings del core).
+  `first`: de 1 a 50, 10 si no viene. `after`: el `pageInfo.endCursor` de la página anterior.
+  Cada Trip trae su resumen; lo demás (itinerarios, pasajeros, checkIn) cuesta una llamada al core
+  por viaje y solo se pide si la consulta lo selecciona.
+  """
+  myTrips(first: Int, after: String): TripConnection
+
+  """
+  Un viaje del usuario con sus itinerarios, pasajeros y la ventana de check-in (GET
+  /bookings/{bookingId} del core). bookingId es un uuid.
+  """
+  trip(bookingId: ID!): Trip
+
+  """
+  Los pases de abordar del viaje (GET /bookings/{bookingId}/boarding-passes del core): uno por
+  pasajero con asiento y vuelo con check-in hecho. Sin check-in, la lista vacía. Los infantes no
+  tienen pase propio. El check-in no se hace aquí: la app lo hace por REST directo al core.
+  """
+  boardingPasses(bookingId: ID!): [BoardingPass!]
 }
 
 # --- Enums del contrato (sin el prefijo del proto) --------------------------------------------
@@ -183,6 +212,122 @@ type MoneyAmount {
   "IVA y tasas aeroportuarias."
   taxes: String
   total: String!
+}
+
+# --- Viajes del usuario (F3b: lecturas autenticadas) ------------------------------------------
+
+"Estado de la reserva (BookingDetail.status del contrato)."
+enum BookingStatus {
+  PENDING
+  PENDING_PAYMENT
+  TICKET_ISSUING
+  CONFIRMED
+  FAILED
+  CHANGE_PENDING
+  CANCELLATION_PENDING
+  CANCELLED
+}
+
+"""
+Una página de viajes. El core pagina por página, no por elemento: por eso hay `nodes` y no
+`edges` con un cursor cada uno.
+"""
+type TripConnection {
+  nodes: [Trip!]!
+  pageInfo: PageInfo!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  "Se pasa como `after` para la página siguiente; null si no hay más."
+  endCursor: String
+}
+
+"Una reserva del usuario."
+type Trip {
+  "uuid."
+  bookingId: ID!
+  pnr: String!
+  status: BookingStatus!
+  "Origen y destino del primer itinerario (código IATA)."
+  origin: String!
+  destination: String!
+  "Fecha local de la primera salida."
+  departureDate: Date!
+  grandTotal: MoneyAmount!
+  createdAt: DateTime
+  updatedAt: DateTime
+  "En el orden de la reserva. pricingOptions trae solo la familia vendida."
+  itineraries: [ItineraryOption!]
+  "Solo lo necesario para mostrarlos: nunca documento, fecha de nacimiento ni contacto."
+  passengers: [TripPassenger!]
+  """
+  La ventana de check-in, calculada por el BFF con la hora programada de salida de cada vuelo y
+  CHECKIN_OPENS_HOURS_BEFORE / CHECKIN_CLOSES_MINUTES_BEFORE (los del core). Es informativa: quien
+  decide al hacer el check-in es el core.
+  """
+  checkIn: TripCheckIn
+}
+
+type TripPassenger {
+  passengerId: ID!
+  passengerType: PassengerType!
+  firstName: String!
+  lastName: String!
+}
+
+enum CheckInState {
+  "Ya se puede hacer el check-in."
+  OPEN
+  "Todavía no: abre en opensAt."
+  NOT_YET_OPEN
+  """
+  Cerró (closesAt pasó), el vuelo ya no está programado ni demorado (salió, se canceló...) o la
+  reserva está cancelada o fallida.
+  """
+  CLOSED
+}
+
+"""
+El resumen del viaje: el estado del primer vuelo cuyo check-in no cerró (abierto, o el próximo en
+abrir); si todos cerraron, CLOSED con la ventana del último.
+"""
+type TripCheckIn {
+  state: CheckInState!
+  opensAt: DateTime!
+  closesAt: DateTime!
+  "Uno por vuelo, en el orden de los itinerarios."
+  segments: [SegmentCheckIn!]!
+}
+
+type SegmentCheckIn {
+  segmentId: ID!
+  flightNumber: String!
+  state: CheckInState!
+  opensAt: DateTime!
+  closesAt: DateTime!
+}
+
+enum BarcodeType {
+  AZTEC
+  PDF417
+  QR
+}
+
+"Un pase de abordar: un pasajero en un vuelo."
+type BoardingPass {
+  passengerId: ID!
+  segmentId: ID!
+  "El pasajero del viaje (nombre y tipo); null si el detalle del viaje no lo trae."
+  passenger: TripPassenger
+  "El vuelo, con salida, llegada y terminales (no hay puerta en el contrato); null si no está."
+  segment: FlightSegment
+  seat: String!
+  boardingGroup: String
+  boardingPosition: String
+  "El texto a codificar (PNR, boleto, vuelo, fecha, ruta, asiento y orden, firmados)."
+  barcode: String!
+  barcodeType: BarcodeType!
 }
 
 # --- flightStatus (FlightStatus del contrato) -------------------------------------------------

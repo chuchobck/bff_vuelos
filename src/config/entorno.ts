@@ -38,6 +38,8 @@ export const LIMITE_GLOBAL_POR_DEFECTO = 100;
 export const LIMITE_BUSQUEDA_POR_DEFECTO = 20;
 export const LIMITE_MAPA_ASIENTOS_POR_DEFECTO = 60;
 export const LIMITE_ESTADO_VUELO_POR_DEFECTO = 60;
+// Cada lectura autenticada de la móvil (myTrips, trip, boardingPasses), con su propio contador
+export const LIMITE_VIAJES_POR_DEFECTO = 60;
 // Observabilidad (docs/OBSERVABILIDAD.md del gateway): identidad y puertos del estándar
 export const SERVICIO_POR_DEFECTO = 'quinde-bff';
 export const PUERTO_METRICAS_POR_DEFECTO = 9464;
@@ -285,6 +287,13 @@ export class VariablesEntorno {
   @IsOptional()
   RATE_LIMIT_FLIGHT_STATUS_MAX?: number;
 
+  /** Cada lectura autenticada de la móvil (myTrips, trip, boardingPasses) por IP y ventana. Sin valor: 60. */
+  @Max(100_000, { message: 'RATE_LIMIT_TRIPS_MAX debe estar entre 1 y 100000' })
+  @Min(1, { message: 'RATE_LIMIT_TRIPS_MAX debe estar entre 1 y 100000' })
+  @IsInt({ message: 'RATE_LIMIT_TRIPS_MAX debe ser un número entero' })
+  @IsOptional()
+  RATE_LIMIT_TRIPS_MAX?: number;
+
   /**
    * Horas antes de la salida de cada vuelo en que abre su check-in. Sin valor: 48. Mismo nombre y
    * rango que en el core (de 2 a 168): el BFF solo lo usa para MOSTRAR la ventana; quien decide es
@@ -342,6 +351,8 @@ export interface LimitesConfiguracion {
   searchFlights: number;
   seatMap: number;
   flightStatus: number;
+  /** El tope de cada una de las tres lecturas autenticadas de la móvil. */
+  viajes: number;
 }
 
 /** El entorno ya validado y con los valores por defecto aplicados; es lo que inyecta Nest. */
@@ -449,6 +460,7 @@ export function validarEntorno(entornoCrudo: Record<string, unknown>): Configura
       searchFlights: variables.RATE_LIMIT_SEARCH_MAX ?? LIMITE_BUSQUEDA_POR_DEFECTO,
       seatMap: variables.RATE_LIMIT_SEATMAP_MAX ?? LIMITE_MAPA_ASIENTOS_POR_DEFECTO,
       flightStatus: variables.RATE_LIMIT_FLIGHT_STATUS_MAX ?? LIMITE_ESTADO_VUELO_POR_DEFECTO,
+      viajes: variables.RATE_LIMIT_TRIPS_MAX ?? LIMITE_VIAJES_POR_DEFECTO,
     },
     checkin: {
       aperturaHoras: variables.CHECKIN_OPENS_HOURS_BEFORE ?? CHECKIN_APERTURA_POR_DEFECTO_HORAS,

@@ -37,6 +37,7 @@ describe('validación del entorno al arrancar', () => {
           searchFlights: 20,
           seatMap: 60,
           flightStatus: 60,
+          viajes: 60,
         },
       });
     });
@@ -286,6 +287,7 @@ describe('validación del entorno al arrancar', () => {
         RATE_LIMIT_SEARCH_MAX: '5',
         RATE_LIMIT_SEATMAP_MAX: '6',
         RATE_LIMIT_FLIGHT_STATUS_MAX: '7',
+        RATE_LIMIT_TRIPS_MAX: '8',
       });
       expect(c.limites).toEqual({
         ventanaSegundos: 30,
@@ -293,6 +295,7 @@ describe('validación del entorno al arrancar', () => {
         searchFlights: 5,
         seatMap: 6,
         flightStatus: 7,
+        viajes: 8,
       });
     });
   });

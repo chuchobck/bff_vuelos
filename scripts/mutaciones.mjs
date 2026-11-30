@@ -225,7 +225,7 @@ const MUTACIONES = [
       },
     ],
     prueba: SUPERFICIES_PRUEBA,
-    filtro: 'el esquema móvil solo tiene',
+    filtro: 'el esquema móvil no tiene seatMap',
   },
   {
     nombre: 'movil-apagada-sin-404: con BFF_SURFACES=web, /graphql/mobile lo atiende la web',
@@ -391,14 +391,14 @@ const MUTACIONES = [
         archivo: ESQUEMA_MOVIL,
         cambios: [
           [
-            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n}',
-            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n  seatMap(offerId: ID!, segmentId: ID!): FlightStatusDetail\n}',
+            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n',
+            '  flightStatus(flightNumber: String!, date: Date!): FlightStatusDetail!\n  seatMap(offerId: ID!, segmentId: ID!): FlightStatusDetail\n',
           ],
         ],
       },
     ],
     prueba: SUPERFICIES_PRUEBA,
-    filtro: 'el esquema móvil solo tiene',
+    filtro: 'el esquema móvil no tiene seatMap',
   },
   {
     nombre: 'huella-movil: la búsqueda móvil va al core sin exigir la huella',

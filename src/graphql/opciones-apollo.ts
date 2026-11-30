@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Configuracion } from '../config/entorno';
 import { LimitadorPeticiones } from '../limites/limitador';
 import { NucleoVuelos } from '../nucleo/nucleo-vuelos';
+import { NucleoViajes } from '../nucleo/viajes';
 import { Observabilidad } from '../telemetria/observabilidad';
 import { PluginObservabilidad } from '../telemetria/plugin-observabilidad';
 import { crearContexto } from './contexto';
@@ -18,6 +19,8 @@ import { RUTAS_SUPERFICIE, Superficie } from './superficies';
 export interface DependenciasApollo {
   configuracion: Configuracion;
   nucleo: NucleoVuelos;
+  /** Las lecturas autenticadas (null con la superficie móvil apagada). */
+  viajes: NucleoViajes | null;
   limitador: LimitadorPeticiones;
   observabilidad: Observabilidad;
 }
@@ -46,7 +49,7 @@ export interface DefinicionSuperficie {
  */
 export function opcionesApollo(
   definicion: DefinicionSuperficie,
-  { configuracion, nucleo, limitador, observabilidad }: DependenciasApollo,
+  { configuracion, nucleo, viajes, limitador, observabilidad }: DependenciasApollo,
 ): ApolloDriverConfig {
   const { superficie } = definicion;
   return {
@@ -71,6 +74,6 @@ export function opcionesApollo(
     validationRules: [reglaProfundidadMaxima()],
     // Un contexto nuevo por petición: request id, huella, llamadas al core y DataLoader
     context: ({ req, res }: { req: Request; res: Response }) =>
-      crearContexto(req, res, nucleo, configuracion),
+      crearContexto(req, res, nucleo, configuracion, viajes),
   };
 }
