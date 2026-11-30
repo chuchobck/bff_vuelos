@@ -43,6 +43,9 @@ export const SERVICIO_POR_DEFECTO = 'quinde-bff';
 export const PUERTO_METRICAS_POR_DEFECTO = 9464;
 export const MUESTREO_DESARROLLO = 1;
 export const MUESTREO_PRODUCCION = 0.1;
+// Ventana de check-in: los mismos nombres y valores por defecto que el core (CheckinService)
+export const CHECKIN_APERTURA_POR_DEFECTO_HORAS = 48;
+export const CHECKIN_CIERRE_POR_DEFECTO_MINUTOS = 60;
 
 /** Los mensajes de validación nombran la variable, nunca su valor (puede ser una URL con clave). */
 @ValidatorConstraint({ name: 'listaDeOrigenes' })
@@ -188,10 +191,23 @@ export class VariablesEntorno {
   @IsOptional()
   CORE_GRPC_URL?: string;
 
-  /** Origen REST del core; obligatoria solo con CORE_TRANSPORT=rest. */
+  /**
+   * Origen REST del core. Obligatoria con CORE_TRANSPORT=rest y también con grpc si la superficie
+   * móvil está encendida: sus lecturas autenticadas (myTrips, trip, boardingPasses) solo existen
+   * por REST en el core.
+   */
   @Validate(UrlRestValida)
-  @IsString({ message: 'CORE_REST_URL es obligatoria con CORE_TRANSPORT=rest' })
-  @ValidateIf((o: VariablesEntorno) => o.CORE_TRANSPORT === 'rest')
+  @IsString({
+    message:
+      'CORE_REST_URL es obligatoria con CORE_TRANSPORT=rest, y con grpc si BFF_SURFACES incluye ' +
+      'mobile (las lecturas autenticadas de la app van al core por REST)',
+  })
+  @ValidateIf(
+    (o: VariablesEntorno) =>
+      o.CORE_TRANSPORT === 'rest' ||
+      o.CORE_REST_URL !== undefined ||
+      (parsearSuperficies(o.BFF_SURFACES) ?? SUPERFICIES).includes('mobile'),
+  )
   CORE_REST_URL?: string;
 
   /** Plazo de cada llamada al core, en milisegundos. Sin valor: 8000. */
@@ -269,6 +285,24 @@ export class VariablesEntorno {
   @IsOptional()
   RATE_LIMIT_FLIGHT_STATUS_MAX?: number;
 
+  /**
+   * Horas antes de la salida de cada vuelo en que abre su check-in. Sin valor: 48. Mismo nombre y
+   * rango que en el core (de 2 a 168): el BFF solo lo usa para MOSTRAR la ventana; quien decide es
+   * el core, así que los dos deben valer lo mismo.
+   */
+  @Max(168, { message: 'CHECKIN_OPENS_HOURS_BEFORE debe estar entre 2 y 168' })
+  @Min(2, { message: 'CHECKIN_OPENS_HOURS_BEFORE debe estar entre 2 y 168' })
+  @IsInt({ message: 'CHECKIN_OPENS_HOURS_BEFORE debe ser un número entero' })
+  @IsOptional()
+  CHECKIN_OPENS_HOURS_BEFORE?: number;
+
+  /** Minutos antes de la salida en que cierra el check-in. Sin valor: 60. Como en el core: de 15 a 90. */
+  @Max(90, { message: 'CHECKIN_CLOSES_MINUTES_BEFORE debe estar entre 15 y 90' })
+  @Min(15, { message: 'CHECKIN_CLOSES_MINUTES_BEFORE debe estar entre 15 y 90' })
+  @IsInt({ message: 'CHECKIN_CLOSES_MINUTES_BEFORE debe ser un número entero' })
+  @IsOptional()
+  CHECKIN_CLOSES_MINUTES_BEFORE?: number;
+
   /** `service.name` de las trazas y las métricas. Sin valor: quinde-bff. */
   @Matches(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, {
     message: 'OTEL_SERVICE_NAME debe tener de 1 a 64 letras, dígitos, punto, guion o guion bajo',
@@ -316,7 +350,10 @@ export interface Configuracion {
   entorno: Entorno;
   transporte: TransporteNucleo;
   grpcUrl: string;
-  /** Origen del core por REST, sin barra final. Solo con transporte `rest`. */
+  /**
+   * Origen del core por REST, sin barra final. Con transporte `rest` es el de todo; con `grpc`, el
+   * de las lecturas autenticadas de la superficie móvil (obligatorio si la móvil está encendida).
+   */
   restUrl?: string;
   timeoutMs: number;
   maxLlamadasPorConsulta: number;
@@ -327,6 +364,8 @@ export interface Configuracion {
   /** Las superficies GraphQL encendidas, en el orden de `SUPERFICIES` y sin repetir. */
   superficies: Superficie[];
   limites: LimitesConfiguracion;
+  /** La ventana de check-in que muestra la superficie móvil (la del core: 48 h y 60 min). */
+  checkin: { aperturaHoras: number; cierreMinutos: number };
   observabilidad: ObservabilidadConfiguracion;
 }
 
@@ -395,10 +434,7 @@ export function validarEntorno(entornoCrudo: Record<string, unknown>): Configura
     entorno: variables.NODE_ENV,
     transporte: variables.CORE_TRANSPORT,
     grpcUrl: variables.CORE_GRPC_URL ?? GRPC_URL_POR_DEFECTO,
-    restUrl:
-      variables.CORE_TRANSPORT === 'rest'
-        ? new URL(variables.CORE_REST_URL as string).origin
-        : undefined,
+    restUrl: variables.CORE_REST_URL ? new URL(variables.CORE_REST_URL).origin : undefined,
     timeoutMs: variables.CORE_TIMEOUT_MS ?? TIMEOUT_POR_DEFECTO_MS,
     maxLlamadasPorConsulta: variables.CORE_MAX_LLAMADAS_POR_CONSULTA ?? MAX_LLAMADAS_POR_DEFECTO,
     corsOrigenes: listarOrigenes(variables.CORS_ORIGINS),
@@ -413,6 +449,10 @@ export function validarEntorno(entornoCrudo: Record<string, unknown>): Configura
       searchFlights: variables.RATE_LIMIT_SEARCH_MAX ?? LIMITE_BUSQUEDA_POR_DEFECTO,
       seatMap: variables.RATE_LIMIT_SEATMAP_MAX ?? LIMITE_MAPA_ASIENTOS_POR_DEFECTO,
       flightStatus: variables.RATE_LIMIT_FLIGHT_STATUS_MAX ?? LIMITE_ESTADO_VUELO_POR_DEFECTO,
+    },
+    checkin: {
+      aperturaHoras: variables.CHECKIN_OPENS_HOURS_BEFORE ?? CHECKIN_APERTURA_POR_DEFECTO_HORAS,
+      cierreMinutos: variables.CHECKIN_CLOSES_MINUTES_BEFORE ?? CHECKIN_CIERRE_POR_DEFECTO_MINUTOS,
     },
     observabilidad: {
       servicio: variables.OTEL_SERVICE_NAME ?? SERVICIO_POR_DEFECTO,

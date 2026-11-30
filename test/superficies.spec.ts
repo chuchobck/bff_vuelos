@@ -151,7 +151,7 @@ describe('BFF_SURFACES', () => {
   });
   afterAll(() => core.detener());
 
-  const BASE = { NODE_ENV: 'test', CORE_TRANSPORT: 'grpc' };
+  const BASE = { NODE_ENV: 'test', CORE_TRANSPORT: 'grpc', CORE_REST_URL: 'http://127.0.0.1:9' };
 
   describe('valores', () => {
     it('sin la variable valen las dos', () => {
@@ -326,6 +326,7 @@ describe('protecciones de /graphql/mobile en production', () => {
         NODE_ENV: 'production',
         CORE_TRANSPORT: 'grpc',
         CORE_GRPC_URL: core.configuracion().grpcUrl,
+        CORE_REST_URL: 'http://127.0.0.1:9',
       }),
     });
   });

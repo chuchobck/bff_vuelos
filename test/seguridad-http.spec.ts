@@ -183,6 +183,7 @@ describe('seguridad HTTP del BFF', () => {
             NODE_ENV: 'production',
             CORE_TRANSPORT: 'grpc',
             CORE_GRPC_URL: core.configuracion().grpcUrl,
+            CORE_REST_URL: 'http://127.0.0.1:9',
           }),
         });
       });
@@ -217,6 +218,7 @@ describe('seguridad HTTP del BFF', () => {
             GRAPHQL_INTROSPECTION: 'true',
             CORE_TRANSPORT: 'grpc',
             CORE_GRPC_URL: core.configuracion().grpcUrl,
+            CORE_REST_URL: 'http://127.0.0.1:9',
           }),
         });
         try {

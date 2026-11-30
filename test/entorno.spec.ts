@@ -1,6 +1,11 @@
 import { validarEntorno } from '../src/config/entorno';
 
-const BASE = { NODE_ENV: 'test', CORE_TRANSPORT: 'grpc' };
+// Con grpc y la superficie móvil encendida (por defecto), CORE_REST_URL también es obligatoria
+const BASE = {
+  NODE_ENV: 'test',
+  CORE_TRANSPORT: 'grpc',
+  CORE_REST_URL: 'http://core.interno:3000',
+};
 
 /** El mensaje del error de validación (lanza si no lo hay). */
 function mensajeDe(entorno: Record<string, unknown>): string {
@@ -21,7 +26,7 @@ describe('validación del entorno al arrancar', () => {
         puerto: 4000,
         transporte: 'grpc',
         grpcUrl: 'localhost:50051',
-        restUrl: undefined,
+        restUrl: 'http://core.interno:3000',
         timeoutMs: 8000,
         maxLlamadasPorConsulta: 10,
         corsOrigenes: [],
@@ -70,11 +75,58 @@ describe('validación del entorno al arrancar', () => {
     });
 
     it('con rest, CORE_REST_URL es obligatoria', () => {
-      expect(mensajeDe({ ...BASE, CORE_TRANSPORT: 'rest' })).toMatch(/CORE_REST_URL/);
+      const { CORE_REST_URL: _url, ...sinUrl } = BASE;
+      expect(mensajeDe({ ...sinUrl, CORE_TRANSPORT: 'rest' })).toMatch(/CORE_REST_URL/);
+      expect(mensajeDe({ ...sinUrl, CORE_TRANSPORT: 'rest', BFF_SURFACES: 'web' })).toMatch(
+        /CORE_REST_URL/,
+      );
     });
 
-    it('con grpc, CORE_REST_URL no hace falta', () => {
-      expect(() => validarEntorno(BASE)).not.toThrow();
+    it('con grpc y la superficie móvil encendida, CORE_REST_URL también es obligatoria', () => {
+      const { CORE_REST_URL: _url, ...sinUrl } = BASE;
+      for (const entorno of [sinUrl, { ...sinUrl, BFF_SURFACES: 'mobile' }]) {
+        const mensaje = mensajeDe(entorno);
+        expect(mensaje).toMatch(/CORE_REST_URL/);
+        expect(mensaje).toMatch(/mobile/);
+      }
+    });
+
+    it('con grpc y solo la superficie web, CORE_REST_URL no hace falta', () => {
+      const { CORE_REST_URL: _url, ...sinUrl } = BASE;
+      const c = validarEntorno({ ...sinUrl, BFF_SURFACES: 'web' });
+      expect(c.restUrl).toBeUndefined();
+    });
+
+    it('con grpc, una CORE_REST_URL dada se valida y se guarda como origen', () => {
+      expect(validarEntorno({ ...BASE, CORE_REST_URL: 'http://core:3000/' }).restUrl).toBe(
+        'http://core:3000',
+      );
+      expect(mensajeDe({ ...BASE, BFF_SURFACES: 'web', CORE_REST_URL: 'ftp://core' })).toMatch(
+        /CORE_REST_URL/,
+      );
+    });
+
+    it('la ventana de check-in vale 48 h y 60 min por defecto, como en el core', () => {
+      expect(validarEntorno(BASE).checkin).toEqual({ aperturaHoras: 48, cierreMinutos: 60 });
+      expect(
+        validarEntorno({
+          ...BASE,
+          CHECKIN_OPENS_HOURS_BEFORE: '24',
+          CHECKIN_CLOSES_MINUTES_BEFORE: '45',
+        }).checkin,
+      ).toEqual({ aperturaHoras: 24, cierreMinutos: 45 });
+    });
+
+    it.each([
+      ['CHECKIN_OPENS_HOURS_BEFORE', '1'],
+      ['CHECKIN_OPENS_HOURS_BEFORE', '169'],
+      ['CHECKIN_OPENS_HOURS_BEFORE', '48.5'],
+      ['CHECKIN_CLOSES_MINUTES_BEFORE', '14'],
+      ['CHECKIN_CLOSES_MINUTES_BEFORE', '91'],
+    ])('%s=%s (fuera del rango del core) no arranca', (variable, valor) => {
+      const mensaje = mensajeDe({ ...BASE, [variable]: valor });
+      expect(mensaje).toContain(variable);
+      expect(mensaje).not.toContain(`${valor} `);
     });
 
     it('con rest, la URL se guarda como origen, sin barra final', () => {
