@@ -2,20 +2,23 @@ import { NextFunction, Request, Response } from 'express';
 import { Configuracion } from '../config/entorno';
 import { LimitadorPeticiones } from '../limites/limitador';
 import { responderErrorGraphQL } from './respuesta-http';
+import { Superficie } from './superficies';
 
 /**
  * Límite global por IP: toda petición a /graphql cuenta, sea cual sea la operación (100 por
  * minuto por defecto). Va antes del parser del cuerpo, así una petición rota o enorme también
  * cuenta. El límite por operación raíz lo pone PluginLimites, que ya sabe qué campos se piden.
+ * Cada superficie tiene su contador: un abuso en /graphql/mobile no agota /graphql, ni al revés.
  */
 export function middlewareLimiteGlobal(
   limitador: LimitadorPeticiones,
   configuracion: Configuracion,
+  superficie: Superficie,
 ) {
   const ventanaMs = configuracion.limites.ventanaSegundos * 1000;
   return (req: Request, res: Response, next: NextFunction): void => {
     const r = limitador.consumir(
-      `global|${req.ip ?? 'desconocida'}`,
+      `global|${superficie}|${req.ip ?? 'desconocida'}`,
       1,
       configuracion.limites.global,
       ventanaMs,

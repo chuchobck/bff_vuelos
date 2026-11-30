@@ -33,28 +33,29 @@ delante: sin esto el límite por IP vería la IP del proxy) y `NODE_VERSION=22`.
 Si falta una obligatoria o una es inválida, el BFF **no arranca** y el error nombra la variable
 (nunca su valor). Todas están comentadas en [`.env.example`](../.env.example).
 
-| Variable                         | Obligatoria | Por defecto                                       | Qué hace                                                                                                          |
-| -------------------------------- | ----------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                       | sí          | —                                                 | `development`, `production` o `test`. Con `production`, la introspección y el landing del sandbox quedan apagados |
-| `CORE_TRANSPORT`                 | sí          | —                                                 | `grpc` o `rest`                                                                                                   |
-| `CORE_REST_URL`                  | con `rest`  | —                                                 | Origen del core, sin ruta: `https://quinde-vuelos-api.onrender.com` (el BFF agrega `/flights/v1`)                 |
-| `CORE_GRPC_URL`                  | no          | `localhost:50051`                                 | `host:puerto` del gRPC del core (solo con `grpc`)                                                                 |
-| `PORT`                           | no          | `4000`                                            | Puerto HTTP (Render lo inyecta)                                                                                   |
-| `CORE_TIMEOUT_MS`                | no          | `8000`                                            | Plazo de cada llamada al core, de 500 a 60000                                                                     |
-| `CORE_MAX_LLAMADAS_POR_CONSULTA` | no          | `10`                                              | Llamadas al core que puede costar una consulta (`QUERY_TOO_EXPENSIVE`)                                            |
-| `CORS_ORIGINS`                   | no          | ninguno                                           | Orígenes de navegador permitidos; sin `*`                                                                         |
-| `TRUST_PROXY`                    | no          | `false`                                           | Proxies delante (Render: `1`); `true` no se acepta                                                                |
-| `GRAPHQL_INTROSPECTION`          | no          | `true` fuera de production, `false` en production | Introspección y landing del sandbox                                                                               |
-| `RATE_LIMIT_WINDOW_SECONDS`      | no          | `60`                                              | Ventana de todos los límites                                                                                      |
-| `RATE_LIMIT_MAX`                 | no          | `100`                                             | Peticiones por IP y ventana a `/graphql`                                                                          |
-| `RATE_LIMIT_SEARCH_MAX`          | no          | `20`                                              | `searchFlights` por IP y ventana                                                                                  |
-| `RATE_LIMIT_SEATMAP_MAX`         | no          | `60`                                              | `seatMap` por IP y ventana                                                                                        |
-| `RATE_LIMIT_FLIGHT_STATUS_MAX`   | no          | `60`                                              | `flightStatus` por IP y ventana                                                                                   |
-| `OTEL_SERVICE_NAME`              | no          | `quinde-bff`                                      | `service.name` de trazas y métricas                                                                               |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`    | no          | (vacía: no se exporta)                            | Base OTLP/HTTP del recolector (`http://jaeger:4318`); sin credenciales ni query                                   |
-| `OTEL_TRACES_SAMPLER_ARG`        | no          | `1` fuera de production, `0.1` en production      | Fracción de trazas raíz que se registran (0 a 1)                                                                  |
-| `TRACE_TRUST_INCOMING`           | no          | `true`                                            | Continuar el `traceparent` que manda el gateway                                                                   |
-| `METRICS_PORT`                   | no          | `9464`                                            | Puerto aparte de `/metrics`; `0` lo apaga. Distinto de `PORT`                                                     |
+| Variable                         | Obligatoria | Por defecto                                       | Qué hace                                                                                                                                                                     |
+| -------------------------------- | ----------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                       | sí          | —                                                 | `development`, `production` o `test`. Con `production`, la introspección y el landing del sandbox quedan apagados                                                            |
+| `CORE_TRANSPORT`                 | sí          | —                                                 | `grpc` o `rest`                                                                                                                                                              |
+| `CORE_REST_URL`                  | con `rest`  | —                                                 | Origen del core, sin ruta: `https://quinde-vuelos-api.onrender.com` (el BFF agrega `/flights/v1`)                                                                            |
+| `CORE_GRPC_URL`                  | no          | `localhost:50051`                                 | `host:puerto` del gRPC del core (solo con `grpc`)                                                                                                                            |
+| `PORT`                           | no          | `4000`                                            | Puerto HTTP (Render lo inyecta)                                                                                                                                              |
+| `CORE_TIMEOUT_MS`                | no          | `8000`                                            | Plazo de cada llamada al core, de 500 a 60000                                                                                                                                |
+| `CORE_MAX_LLAMADAS_POR_CONSULTA` | no          | `10`                                              | Llamadas al core que puede costar una consulta (`QUERY_TOO_EXPENSIVE`)                                                                                                       |
+| `CORS_ORIGINS`                   | no          | ninguno                                           | Orígenes de navegador permitidos; sin `*`                                                                                                                                    |
+| `TRUST_PROXY`                    | no          | `false`                                           | Proxies delante (Render: `1`); `true` no se acepta                                                                                                                           |
+| `GRAPHQL_INTROSPECTION`          | no          | `true` fuera de production, `false` en production | Introspección y landing del sandbox                                                                                                                                          |
+| `BFF_SURFACES`                   | no          | `web,mobile`                                      | Superficies GraphQL: `web` (`POST /graphql`) y `mobile` (`POST /graphql/mobile`), separadas por coma. Vacía o con un valor desconocido, no arranca; una apagada responde 404 |
+| `RATE_LIMIT_WINDOW_SECONDS`      | no          | `60`                                              | Ventana de todos los límites                                                                                                                                                 |
+| `RATE_LIMIT_MAX`                 | no          | `100`                                             | Peticiones por IP y ventana a `/graphql`                                                                                                                                     |
+| `RATE_LIMIT_SEARCH_MAX`          | no          | `20`                                              | `searchFlights` por IP y ventana                                                                                                                                             |
+| `RATE_LIMIT_SEATMAP_MAX`         | no          | `60`                                              | `seatMap` por IP y ventana                                                                                                                                                   |
+| `RATE_LIMIT_FLIGHT_STATUS_MAX`   | no          | `60`                                              | `flightStatus` por IP y ventana                                                                                                                                              |
+| `OTEL_SERVICE_NAME`              | no          | `quinde-bff`                                      | `service.name` de trazas y métricas                                                                                                                                          |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`    | no          | (vacía: no se exporta)                            | Base OTLP/HTTP del recolector (`http://jaeger:4318`); sin credenciales ni query                                                                                              |
+| `OTEL_TRACES_SAMPLER_ARG`        | no          | `1` fuera de production, `0.1` en production      | Fracción de trazas raíz que se registran (0 a 1)                                                                                                                             |
+| `TRACE_TRUST_INCOMING`           | no          | `true`                                            | Continuar el `traceparent` que manda el gateway                                                                                                                              |
+| `METRICS_PORT`                   | no          | `9464`                                            | Puerto aparte de `/metrics`; `0` lo apaga. Distinto de `PORT`                                                                                                                |
 
 ### Planes gratuitos: el core y el BFF duermen
 
@@ -80,11 +81,13 @@ Render, un servicio web solo publica `PORT`). Prometheus lo raspa por la red int
 ```bash
 scripts/smoke.sh https://quinde-vuelos-bff.onrender.com
 SMOKE_ORIGIN=https://app.example.com scripts/smoke.sh https://quinde-vuelos-bff.onrender.com   # + CORS
+SMOKE_SURFACES=web scripts/smoke.sh https://quinde-vuelos-bff.onrender.com   # si BFF_SURFACES=web
 ```
 
-Comprueba `/health`, `/health/ready`, el request id, la huella obligatoria, un error de validación,
-el rechazo de lotes y, si el core responde, un `flightStatus` inexistente (`NOT_FOUND`) y una
-búsqueda. Sale con 1 si falla algo. Con el core dormido, `/health/ready` da 503 y se omiten las
+Comprueba `/health`, `/health/ready` y, en cada superficie (`/graphql` y `/graphql/mobile`), el request
+id, la huella obligatoria, un error de validación, el rechazo de lotes y, si el core responde, un
+`flightStatus` inexistente (`NOT_FOUND`) y una búsqueda; en la móvil, además, que `seatMap` no exista.
+Una superficie fuera de `SMOKE_SURFACES` (por defecto `web,mobile`, como `BFF_SURFACES`) debe dar 404. Sale con 1 si falla algo. Con el core dormido, `/health/ready` da 503 y se omiten las
 comprobaciones con core: vuelve a correrlo pasado un minuto.
 
 A mano:

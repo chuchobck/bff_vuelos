@@ -4,6 +4,37 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 [SemVer](https://semver.org/lang/es/). El detalle de cada fase (decisiones, hallazgos y commits)
 está en [docs/PLAN.md](docs/PLAN.md).
 
+## [0.3.0] - 2026-11-29
+
+Fase F3a: la base de la superficie móvil. El BFF sirve dos superficies GraphQL en el mismo proceso,
+cada una con su endpoint y su esquema. `/graphql` (web) no cambia: ni su esquema ni sus respuestas.
+Sin autenticación ni operaciones nuevas (eso es F3b).
+
+### Fase F3a · Superficie móvil
+
+- **`POST /graphql/mobile`** con su propio esquema, `src/graphql/schema.movil.graphql`: solo
+  `searchFlights` y `flightStatus`, con los mismos tipos y convenciones que la web y sin `seatMap` ni
+  `FlightSegment.seatMap` (entran con la compra). La regla del esquema móvil es solo agregar
+  ([docs/GRAPHQL-MOVIL.md](docs/GRAPHQL-MOVIL.md)).
+- **`BFF_SURFACES`** (opcional, `web,mobile` por defecto) elige qué superficies sirve el proceso. Vacía
+  o con un valor desconocido, el BFF no arranca y el mensaje nombra la variable, no su valor. Una
+  superficie apagada responde 404 en su ruta.
+- **Una sola configuración de Apollo** (`src/graphql/opciones-apollo.ts`) para las dos: introspección,
+  sin lotes, CSRF, `formatError`, plugins, profundidad máxima 8 y contexto. `GraphqlModule` pasa a
+  `GraphqlWebModule` y se agrega `GraphqlMovilModule`; los resolvers móviles son delgados y la lógica
+  de cada lectura está una sola vez (`src/graphql/resolvers/consultas.ts`).
+- **Límites independientes:** los contadores globales y por operación llevan la superficie, con los
+  mismos topes; un abuso en una no agota la otra.
+- **Telemetría:** `POST /graphql/mobile` es una plantilla de ruta fija (span SERVER y
+  `http_server_requests_total`), nunca la ruta pedida; nueva `graphql_requests_total{surface,outcome}`.
+  Las métricas y los atributos de antes no cambian. `src/observabilidad/` sin tocar.
+- **`schema:breaking`** compara los dos esquemas contra `main`; uno que no existe en `main` es su
+  primera versión y no falla.
+- **Interno:** `AppModule` deja de ser global; la configuración y la observabilidad viven en
+  `GlobalesModule` (global y sin imports), porque el `include` de cada superficie recorre los imports.
+- **Pruebas:** `test/superficies.spec.ts` (por gRPC y por REST) y 15 mutaciones nuevas en
+  `npm run test:mutaciones`; `scripts/smoke.sh` comprueba las dos superficies (`SMOKE_SURFACES`).
+
 ## [0.2.0] - 2026-10-21
 
 El BFF adopta el estándar de observabilidad que definió el gateway (fase 7b del Reto 2). Sin cambios

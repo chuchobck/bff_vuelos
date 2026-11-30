@@ -1,13 +1,13 @@
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { json } from 'express';
+import { json, NextFunction, Request, Response, Router } from 'express';
 import helmet from 'helmet';
-import { Configuracion, CONFIGURACION } from './config/entorno';
-import { RUTA_GRAPHQL } from './graphql/graphql.module';
+import { Configuracion, CONFIGURACION, Superficie } from './config/entorno';
 import {
   manejarErrorDeCuerpo,
   middlewareLimiteGlobal,
   rechazarLotes,
 } from './graphql/proteccion-http';
+import { RUTAS_SUPERFICIE } from './graphql/superficies';
 import { middlewareAcceso, middlewareContexto } from './graphql/trazabilidad';
 import { LimitadorPeticiones } from './limites/limitador';
 import { middlewareObservabilidad } from './telemetria/middleware';
@@ -30,9 +30,9 @@ export const CABECERAS_EXPUESTAS = ['x-request-id', 'x-trace-id', 'retry-after']
  *   1. observabilidad: request id, span SERVER y X-Trace-Id antes que todo, para que hasta un error
  *      de CORS o del parser los lleve
  *   2. helmet y CORS
- *   3. (solo /graphql) log de acceso, límite global por IP, parser del cuerpo con su manejador de
- *      errores, rechazo de lotes y contexto asíncrono, que va después del parser porque este
- *      perdería el contexto si se abriera antes
+ *   3. (en la ruta de cada superficie encendida) log de acceso, límite global por IP de esa
+ *      superficie, parser del cuerpo con su manejador de errores, rechazo de lotes y contexto
+ *      asíncrono, que va después del parser porque este perdería el contexto si se abriera antes
  */
 export function configurarApp(app: NestExpressApplication): void {
   const configuracion = app.get<Configuracion>(CONFIGURACION);
@@ -62,9 +62,53 @@ export function configurarApp(app: NestExpressApplication): void {
     maxAge: 600,
   });
 
-  app.use(RUTA_GRAPHQL, middlewareAcceso);
-  app.use(RUTA_GRAPHQL, middlewareLimiteGlobal(limitador, configuracion));
-  app.use(RUTA_GRAPHQL, json({ limit: LIMITE_CUERPO }), manejarErrorDeCuerpo);
-  app.use(RUTA_GRAPHQL, rechazarLotes);
-  app.use(RUTA_GRAPHQL, middlewareContexto);
+  for (const superficie of configuracion.superficies) {
+    const pila = pilaDeSuperficie(superficie, limitador, configuracion);
+    // Express monta por prefijo: lo de /graphql también vería /graphql/mobile. La pila web se salta
+    // ese subárbol, que es de la superficie móvil (o un 404 si está apagada)
+    app.use(
+      RUTAS_SUPERFICIE[superficie],
+      superficie === 'web'
+        ? (req: Request, res: Response, next: NextFunction) =>
+            esSubarbolMovil(req) ? next() : pila(req, res, next)
+        : pila,
+    );
+  }
+  if (!configuracion.superficies.includes('mobile')) {
+    // Sin esto, el servidor Apollo de /graphql (que también monta por prefijo) la atendería
+    app.use(RUTAS_SUPERFICIE.mobile, noEncontrado);
+  }
+}
+
+/** Los middlewares de una superficie, en orden; los mismos para todas salvo sus contadores. */
+function pilaDeSuperficie(
+  superficie: Superficie,
+  limitador: LimitadorPeticiones,
+  configuracion: Configuracion,
+): Router {
+  const pila = Router();
+  pila.use((_req: Request, res: Response, next: NextFunction) => {
+    res.locals.superficie = superficie;
+    next();
+  });
+  pila.use(middlewareAcceso);
+  pila.use(middlewareLimiteGlobal(limitador, configuracion, superficie));
+  pila.use(json({ limit: LIMITE_CUERPO }), manejarErrorDeCuerpo);
+  pila.use(rechazarLotes);
+  pila.use(middlewareContexto);
+  return pila;
+}
+
+/** Ruta de la móvil relativa a la web (`/mobile`), con las mismas reglas de Express: sin mayúsculas y por prefijo. */
+const SUBRUTA_MOVIL = RUTAS_SUPERFICIE.mobile.slice(RUTAS_SUPERFICIE.web.length);
+
+/** ¿La petición (vista desde /graphql) es de /graphql/mobile o de algo debajo? */
+function esSubarbolMovil(req: Request): boolean {
+  const ruta = req.path.toLowerCase();
+  return ruta === SUBRUTA_MOVIL || ruta.startsWith(`${SUBRUTA_MOVIL}/`);
+}
+
+/** 404 de una superficie apagada, con la misma forma que el 404 de Nest y sin repetir la ruta. */
+function noEncontrado(_req: Request, res: Response): void {
+  res.status(404).json({ message: 'Not Found', statusCode: 404 });
 }

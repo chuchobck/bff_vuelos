@@ -1,6 +1,6 @@
 # Plan del BFF — Quinde · BFF GraphQL de Vuelos
 
-Actualizado: 2026-10-21 (cierre de la fase 7b, observabilidad) · Este archivo se actualiza al cerrar cada fase.
+Actualizado: 2026-11-29 (cierre de la fase F3a, superficie móvil) · Este archivo se actualiza al cerrar cada fase.
 
 El BFF es el segundo repositorio del dominio de vuelos de RDA2: el core
 ([`backend_vuelos`](https://github.com/chuchobck/backend_vuelos)) expone un gRPC interno (fase R2-1)
@@ -8,10 +8,11 @@ y este BFF GraphQL lo consume para el marketplace.
 
 ## Avance
 
-| Fase                        | Estado                                                                                 | Verificado                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| --------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R2-2. BFF GraphQL (v0.1.0)  | Hecha con un core falso (2026-10-15); falta probarla contra el core real y desplegarla | `npm run lint`, `format:check` y `build` limpios en cada commit; `npm test`: 12 suites, 316 pruebas pasan y 1 se omite a propósito (un número como monto solo cabe en REST). Se rompieron a propósito 11 comportamientos y en todos falló al menos una prueba (abajo). `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST. Con solo las dependencias de producción (`npm ci --omit=dev`) arranca `dist/main.js` |
-| 7b. Observabilidad (v0.2.0) | Hecha (2026-10-21); falta el PR fusionado y el span del core (fase 7c)                 | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 17 suites, 412 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 11 de 11 mutaciones detectadas. Verificación real: gateway (`main`) → BFF (esta rama) → core real (`main`, PostgreSQL 16, gRPC) con un recolector OTLP falso: una búsqueda con mapas dio una sola traza de 14 spans (abajo)                                                                            |
+| Fase                           | Estado                                                                                          | Verificado                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2-2. BFF GraphQL (v0.1.0)     | Hecha con un core falso (2026-10-15); falta probarla contra el core real y desplegarla          | `npm run lint`, `format:check` y `build` limpios en cada commit; `npm test`: 12 suites, 316 pruebas pasan y 1 se omite a propósito (un número como monto solo cabe en REST). Se rompieron a propósito 11 comportamientos y en todos falló al menos una prueba (abajo). `scripts/smoke.sh` pasa contra el BFF compilado sin core y con un core falso por gRPC y por REST. Con solo las dependencias de producción (`npm ci --omit=dev`) arranca `dist/main.js` |
+| 7b. Observabilidad (v0.2.0)    | Hecha (2026-10-21); falta el PR fusionado y el span del core (fase 7c)                          | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 17 suites, 412 pruebas pasan y 1 se omite a propósito. `npm run test:mutaciones`: 11 de 11 mutaciones detectadas. Verificación real: gateway (`main`) → BFF (esta rama) → core real (`main`, PostgreSQL 16, gRPC) con un recolector OTLP falso: una búsqueda con mapas dio una sola traza de 14 spans (abajo)                                                                            |
+| F3a. Superficie móvil (v0.3.0) | Hecha (2026-11-29) con un core falso; falta el PR fusionado, la ruta del gateway y el core real | `lint`, `format:check` y `build` limpios en cada commit; `npm test`: 18 suites, 470 pruebas pasan y 1 se omite a propósito (las 413 de antes, sin tocarlas). `npm run test:mutaciones`: **MUT**. `scripts/smoke.sh` pasa contra el BFF compilado sin core, con un core falso por gRPC y por REST, y con `BFF_SURFACES=web` y `=mobile`                                                                                                                        |
 
 ## Qué se hizo (por paso del encargo)
 
@@ -31,6 +32,98 @@ y este BFF GraphQL lo consume para el marketplace.
 | 12. Compatibilidad | `schema:breaking` con `@graphql-inspector/cli`                                                               | `scripts/schema-breaking.sh`                                                                     |
 | 13. Entrega        | Dockerfile, CI, `render.yaml`, `smoke.sh`, `DEPLOY.md`                                                       | raíz, `.github/`, `scripts/`                                                                     |
 | 14. Docs           | README, ARQUITECTURA, GRAPHQL, VERIFICACION-LOCAL, PLAN, CHANGELOG                                           | `docs/`                                                                                          |
+
+## Fase F3a — Superficie móvil (`POST /graphql/mobile`)
+
+Decisión de partida (del encargo): el BFF móvil no es un repositorio nuevo sino una segunda superficie
+de este servicio, con endpoint y esquema propios, porque la app no se actualiza al instante y su
+contrato tiene que evolucionar sin tocar el de la web. Esta fase es solo la base: sin autenticación ni
+operaciones nuevas.
+
+| Paso                        | Qué                                                                                                                                                                         | Dónde                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1. `BFF_SURFACES`           | `web,mobile` por defecto; vacía o desconocida no arranca y nombra la variable; una apagada da 404                                                                           | `src/config/entorno.ts`, `.env.example`, `docs/DEPLOY.md`                      |
+| 2. Un módulo por superficie | `GraphqlWebModule` (lo de antes) y `GraphqlMovilModule`, cada uno con su `forRootAsync`; las protecciones salen de `opcionesApollo`; una pila de middlewares por superficie | `src/graphql/opciones-apollo.ts`, `graphql-web.module.ts`, `configurar-app.ts` |
+| 3. Esquema móvil            | `searchFlights` y `flightStatus` con los tipos de la web, sin `seatMap`; resolvers delgados sobre `resolvers/consultas.ts`                                                  | `src/graphql/schema.movil.graphql`, `src/graphql/movil/`                       |
+| 4. Límites                  | Contadores por superficie (`global\|mobile\|<ip>`, `op\|mobile\|<campo>\|<ip>`), mismos topes; riesgo de CGNAT anotado abajo                                                | `plugin-limites.ts`, `proteccion-http.ts`                                      |
+| 5. Telemetría               | Plantilla fija `POST /graphql/mobile`; `graphql_requests_total{surface,outcome}`                                                                                            | `src/telemetria/middleware.ts`, `metricas-bff.ts`                              |
+| 6. `schema:breaking`        | Recorre los dos esquemas; uno que no existe en `main` sale 0                                                                                                                | `scripts/schema-breaking.sh`                                                   |
+| 7. Pruebas                  | `test/superficies.spec.ts` (58 pruebas, por gRPC y REST donde depende del adaptador), 15 mutaciones nuevas, smoke de las dos superficies                                    | `test/`, `scripts/mutaciones.mjs`, `scripts/smoke.sh`                          |
+| 8. Docs                     | CLAUDE.md, ARQUITECTURA, GRAPHQL-MOVIL (nuevo), GRAPHQL, README, DEPLOY, CHANGELOG 0.3.0 y este plan                                                                        | `docs/`                                                                        |
+
+### Qué se verificó
+
+- `npm run lint`, `format:check` y `build` limpios en cada uno de los 8 commits; `npm test` (18 suites,
+  470 pasan, 1 omitida). Las 17 suites de antes pasan **sin tocar ningún archivo `*.spec.ts`**; solo se
+  agregó una opción `ruta` a `consultar()` en `test/utils/graphql.ts` (por defecto `/graphql`).
+- **Se rompió a propósito cada comportamiento nuevo** (15 mutaciones en `scripts/mutaciones.mjs`): el
+  orden de los módulos, el 404 de la móvil apagada, la pila web corriendo en la móvil, los contadores
+  compartidos (global y por operación), un valor desconocido de `BFF_SURFACES` aceptado, la plantilla de
+  ruta, la etiqueta `surface` libre, la introspección, la profundidad, los lotes, CSRF y el 500 genérico
+  en la móvil, `seatMap` en el esquema móvil y la huella sin exigir. Todas detectadas. Dos sobrevivieron
+  al principio y se arreglaron antes de cerrar: una mutación apuntaba al archivo equivocado, y la prueba
+  del 500 no veía que faltara `formatearError` (solo miraba el mensaje); ahora compara el error entero con
+  el de la web.
+- **`schema:breaking`**: 0 contra `main` (la web sin cambios; la móvil, primera versión). Quitando
+  `SearchResult.totalOffers` del esquema móvil y comparando contra el commit que lo publicó, sale 1 y
+  nombra el campo; borrando el archivo, también sale 1.
+- **Smoke** contra `dist/main.js`: sin core (como en CI, `production`, REST a un puerto cerrado); con el
+  core falso de las pruebas compilado y levantado aparte, por gRPC (`development`) y por REST
+  (`production`); y con `BFF_SURFACES=web` y `=mobile` (la otra superficie da 404).
+- **curl a mano** a los dos endpoints: la misma búsqueda da las mismas ofertas en los dos; en la móvil,
+  `seatMap` (en la raíz o en el segmento) es `GRAPHQL_VALIDATION_FAILED`; un vuelo inexistente da
+  `NOT_FOUND` con `requestId`; el log de acceso dice `ruta: "/graphql/mobile"`; `/metrics` separa las
+  series por `route` y por `surface`.
+- **Si Nest permite dos endpoints Apollo:** sí. `@nestjs/graphql` 12 crea un `GraphQLModule` por
+  `forRootAsync` (cada uno con su id) y `@nestjs/apollo` monta un `ApolloServer` por módulo. Hubo que
+  resolver dos cosas (abajo, decisiones 2 y 3), sin cambiar de versión ni de librería.
+
+### Decisiones tomadas sin consultar
+
+1. **Rama `claude/bff-mobile-surface-lendxi`** y no `feat/bff-movil-superficie`: el entorno de esta
+   sesión solo permite empujar esa rama. Es una sola rama para la fase, como pide CLAUDE.md.
+2. **`AppModule` deja de ser global.** El `include` de cada servidor Apollo toma los resolvers de su
+   módulo y de lo que este importa, recursivamente, y Nest pone los módulos globales en los imports de
+   todos: con `AppModule` global (que importa las dos superficies), el esquema móvil recibía los
+   resolvers web y no arrancaba (`Query.seatMap defined in resolvers, but not in schema`). La
+   configuración y la observabilidad pasan a `GlobalesModule`, global y sin imports.
+3. **El módulo móvil se importa antes que el web.** `@nestjs/apollo` monta cada servidor con
+   `app.use(path)`, que en Express es por prefijo: si el de `/graphql` queda primero, atiende también
+   `/graphql/mobile` con el esquema web (se comprobó). No hay opción para montarlo exacto sin tocar el
+   driver, así que el orden queda fijo en `app.module.ts`, comentado, y una prueba falla si se invierte
+   (mutación `orden-superficies`). Con la móvil apagada, un 404 propio en `/graphql/mobile` va antes
+   que el Apollo web.
+4. **Qué ve la web de `/graphql/...`.** La pila web se salta solo el subárbol `/graphql/mobile` (sin
+   distinguir mayúsculas y por prefijo, igual que Express). Lo demás debajo de `/graphql` (`/graphql/x`)
+   sigue como antes: lo atiende la web. No se tocó para no cambiar su comportamiento.
+5. **La etiqueta de superficie es una métrica nueva, no una etiqueta en las de antes.** Agregar `surface`
+   a `graphql_root_fields_total`, `graphql_errors_total` o `bff_core_calls_per_query`, o un atributo
+   `quinde.surface` a los spans, cambiaba series y atributos que ya fijan las pruebas de la fase 7b (y la
+   lista cerrada de atributos que escanea `escaneo-observabilidad.spec.ts`). Se dejaron como están
+   (suman las dos superficies) y se agregó `graphql_requests_total{surface,outcome}`. En los spans, la
+   superficie es la plantilla de `http.route` (dos valores); el span INTERNAL cuelga del SERVER.
+6. **Los mismos topes para la móvil** (`RATE_LIMIT_*`), con contadores aparte. Variables propias de la
+   móvil serían otro paso (y otra decisión): no se agregaron.
+7. **`BFF_SURFACES`:** acepta espacios alrededor de cada valor y repetidos, y normaliza el orden
+   (`mobile,web` = `web,mobile`); rechaza mayúsculas, elementos vacíos (`web,`) y otros separadores.
+8. **El 404 de una superficie apagada:** la web apagada cae en el 404 de Nest; la móvil apagada responde
+   `{"message":"Not Found","statusCode":404}`, sin repetir la ruta. Las dos cuentan con su plantilla de
+   ruta en las métricas.
+9. **El esquema móvil tampoco publica `SeatCharacteristic`** (solo lo usa el mapa) ni los tipos del mapa.
+10. **Las claves internas del limitador de la web cambiaron** (`global|web|<ip>`); no se ven desde afuera.
+11. **`scripts/smoke.sh` tiene `SMOKE_SURFACES`** (por defecto `web,mobile`): una superficie fuera de la
+    lista debe dar 404. En CI corre igual que antes (las dos encendidas por defecto).
+12. **`schema:breaking` falla si un esquema que está en `main` desaparece** del árbol.
+13. **Versión 0.3.0** en `package.json` y en la raíz de `package-lock.json` (que se había quedado en
+    0.1.0); ninguna dependencia cambió.
+
+### Qué no se pudo verificar
+
+- **Contra el core real**, ni por gRPC ni por REST: solo con el core falso de las pruebas.
+- **Por el gateway**: la ruta `/graphql/mobile` del gateway es de otra fase; sin ella, el gateway no
+  llega a la móvil.
+- **CI de GitHub** (no se abrió pull request) ni **el despliegue en Render**.
+- **Con una app React Native de verdad**: se probó con curl y supertest.
 
 ## Fase 7b — Observabilidad (estándar del gateway)
 
@@ -176,9 +269,22 @@ una ventana) y el escalar `Date` rechazaba los años menores a 100 (`Date.UTC` l
 ## Pendiente y riesgos
 
 - **Probar contra el core real** por gRPC y por REST: `docs/VERIFICACION-LOCAL.md`.
+- **F3b:** autenticación (el BFF solo reenvía el token) y las operaciones de compra en la móvil; el mapa
+  de asientos entra con ellas. **La ruta `/graphql/mobile` en el gateway**, en su propia fase.
+- **El orden de los módulos GraphQL importa** (decisión 3 de F3a): quien agregue una superficie debe
+  registrar antes la de ruta más larga. Una prueba lo vigila para la móvil.
 - **Desplegar en Render** y correr `scripts/smoke.sh` contra el despliegue (`docs/DEPLOY.md`).
 - **gRPC sin TLS** (`createInsecure`), igual que el core: solo en red privada; la fase Azure pide TLS o mTLS.
 - **El límite de peticiones es por proceso.** Con varias instancias del BFF se multiplica.
+- **Varios usuarios móviles detrás de una IP de operadora (CGNAT).** Las operadoras móviles suelen
+  sacar a muchos clientes por la misma IP pública, y el límite de `/graphql/mobile` es por IP (global
+  100/min, `searchFlights` 20/min, `flightStatus` 60/min): unos pocos usuarios activos en la misma
+  antena pueden agotar el cupo de todos. Los contadores de la superficie móvil son aparte de los de
+  la web (`global|mobile|<ip>`, `op|mobile|<campo>|<ip>`), así que un abuso en una no agota la otra,
+  pero dentro de la móvil la IP sigue siendo la única clave. Qué haría falta, en otra fase: limitar
+  por identidad (el token de F3b) o por huella de dispositivo además de la IP, o subir los topes de
+  la móvil con variables propias. Hasta entonces, si se ve `TOO_MANY_REQUESTS` legítimo en la app,
+  la palanca es `RATE_LIMIT_*` (que hoy sube los topes de las dos superficies).
 - **`npm audit` (dependencias de producción): 21 avisos, 15 altos.** Vienen de las versiones que fija el
   encargo (Nest 10, `@apollo/server` 4, `@nestjs/graphql` 12) y su corrección está en versiones mayores
   (Nest 11/12, Apollo Server 5, `@nestjs/graphql` 14). Qué importa aquí: `@nestjs/microservices`
@@ -191,4 +297,5 @@ una ventana) y el escalar `Date` rechazaba los años menores a 100 (`Date.UTC` l
 ## Historial
 
 Un commit por paso (o por grupo pequeño), cada uno con `lint`, `format:check` y `build` limpios:
-`git log --oneline` en la rama `feat/r2-bff`.
+`git log --oneline` en la rama `feat/r2-bff` (R2-2), en la de la fase 7b y en
+`claude/bff-mobile-surface-lendxi` (F3a).

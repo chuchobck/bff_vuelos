@@ -10,6 +10,7 @@ import {
 import { Configuracion } from '../config/entorno';
 import { LimitadorPeticiones } from '../limites/limitador';
 import { ContextoGraphQL } from './contexto';
+import { Superficie } from './superficies';
 
 /** El nombre de cada operación raíz con su tope por IP y ventana (iguales a los del core en REST). */
 export function topesPorOperacion(configuracion: Configuracion): Record<string, number> {
@@ -76,6 +77,7 @@ export function errorLimite(segundos: number): GraphQLError {
  * como el core lo hace en REST y no en gRPC. Corre al resolverse la operación, cuando ya se sabe
  * qué campos pide; antes de llamar al core. Si una consulta pide más ejecuciones de las que
  * caben, se rechaza entera y no consume cupo. El límite global (100) lo cuenta el middleware.
+ * Los contadores son de la superficie (web o mobile), con los mismos topes.
  */
 export class PluginLimites implements ApolloServerPlugin<BaseContext> {
   private readonly topes: Record<string, number>;
@@ -83,12 +85,14 @@ export class PluginLimites implements ApolloServerPlugin<BaseContext> {
   constructor(
     private readonly limitador: LimitadorPeticiones,
     private readonly configuracion: Configuracion,
+    /** Cada superficie cuenta aparte: un abuso en una no agota el cupo de la otra. */
+    private readonly superficie: Superficie,
   ) {
     this.topes = topesPorOperacion(configuracion);
   }
 
   async requestDidStart(): Promise<GraphQLRequestListener<BaseContext>> {
-    const { limitador, configuracion, topes } = this;
+    const { limitador, configuracion, topes, superficie } = this;
     return {
       async didResolveOperation(contexto) {
         const { req } = contexto.contextValue as ContextoGraphQL;
@@ -99,7 +103,7 @@ export class PluginLimites implements ApolloServerPlugin<BaseContext> {
         const pedidos = [...contarCamposRaiz(contexto.document, contexto.operation)]
           .filter(([campo]) => topes[campo] !== undefined)
           .map(([campo, cantidad]) => ({
-            clave: `op|${campo}|${ip}`,
+            clave: `op|${superficie}|${campo}|${ip}`,
             cantidad,
             tope: topes[campo],
           }));

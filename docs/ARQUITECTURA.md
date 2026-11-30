@@ -3,11 +3,15 @@
 ```mermaid
 flowchart LR
     M([Marketplace<br/>frontend]) -- "GraphQL · POST /graphql<br/>X-Device-Fingerprint, X-Request-Id" --> B
+    APP([App móvil<br/>React Native]) -- "GraphQL · POST /graphql/mobile<br/>X-Device-Fingerprint, X-Request-Id" --> BM
 
-    subgraph BFF["BFF GraphQL (este repo · sin estado ni base de datos)"]
+    subgraph BFF["BFF GraphQL (este repo · un proceso · sin estado ni base de datos)"]
         direction TB
-        B["Protecciones<br/>helmet · CORS · límites · profundidad"] --> R["Resolvers<br/>searchFlights · seatMap · flightStatus<br/>+ FlightSegment.seatMap (perezoso)"]
-        R --> C["ClienteNucleo por petición<br/>DataLoader · tope de llamadas · request id"]
+        B["Superficie web · schema.graphql<br/>protecciones · límites (contadores web)"] --> R["Resolvers web<br/>searchFlights · seatMap · flightStatus<br/>+ FlightSegment.seatMap (perezoso)"]
+        BM["Superficie mobile · schema.movil.graphql<br/>protecciones · límites (contadores mobile)"] --> RM["Resolvers móviles<br/>searchFlights · flightStatus"]
+        R --> L["resolvers/consultas.ts<br/>(la lógica de cada lectura, una vez)"]
+        RM --> L
+        L --> C["ClienteNucleo por petición<br/>DataLoader · tope de llamadas · request id"]
         C --> P{{"Puerto NucleoVuelos"}}
         P --> G["NucleoGrpc"]
         P --> RE["NucleoRest"]
@@ -20,7 +24,7 @@ flowchart LR
     M -. "compra autenticada:<br/>hold, reservas, pagos (REST directo)" .-> API
 ```
 
-El marketplace hace **una** consulta GraphQL al BFF; el BFF la resuelve contra el core con las
+El marketplace y la app móvil hacen **una** consulta GraphQL al BFF, cada uno en su superficie; el BFF la resuelve contra el core con las
 tres lecturas públicas (`SearchFlights`, `GetSeatMap`, `GetFlightStatus`). La compra autenticada no
 pasa por aquí: sigue por REST directo al core (línea punteada).
 
@@ -63,13 +67,43 @@ ni `fetch`. Para que cambiar de transporte sea invisible:
 - Un solo juego de pruebas corre contra los dos y exige el mismo resultado GraphQL
   (`test/*.spec.ts`), y hay una prueba que compara directamente lo que devuelve cada adaptador.
 
+## Dos superficies en un proceso
+
+La app móvil no se actualiza al instante: quedan versiones viejas instaladas que siguen pidiendo el
+contrato con el que se compilaron. Por eso tiene su propio endpoint y su propio esquema
+(`POST /graphql/mobile`, [GRAPHQL-MOVIL.md](GRAPHQL-MOVIL.md)), que evoluciona sin tocar el de la web.
+No es un repositorio ni un servicio aparte: sería duplicar el adaptador del core, los errores, la
+telemetría y las protecciones, y tener dos despliegues que se desincronizan.
+
+| Compartido (una sola vez)                                                                 | Propio de cada superficie                                               |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Puerto `NucleoVuelos`, adaptadores, `ClienteNucleo` (DataLoader, tope, plazo)             | Ruta (`/graphql`, `/graphql/mobile`) y esquema                          |
+| `opcionesApollo`: introspección, sin lotes, CSRF, errores, plugins, profundidad, contexto | Módulo GraphQL (`GraphqlWebModule`, `GraphqlMovilModule`) con `include` |
+| Lógica de cada lectura (`resolvers/consultas.ts`) y escalares                             | Resolvers delgados                                                      |
+| Middlewares (acceso, límite global, cuerpo, lotes, contexto) y telemetría                 | Contadores de límites y etiqueta `surface` (`web` \| `mobile`)          |
+
+`BFF_SURFACES` (por defecto `web,mobile`) elige cuáles sirve el proceso; una apagada responde 404.
+
+Tres detalles de Nest/Express que no son obvios:
+
+- **Express y Apollo montan por prefijo.** Lo que se monta en `/graphql` también ve `/graphql/mobile`.
+  La pila de middlewares web se salta ese subárbol; con la móvil apagada, `/graphql/mobile` responde 404
+  antes de llegar al Apollo web; y `GraphqlMovilModule` se importa **antes** que `GraphqlWebModule`
+  para que su Apollo quede primero (si no, el web atendería `/graphql/mobile` con su esquema; una prueba
+  lo vigila).
+- **`include` recorre los imports.** Cada servidor Apollo solo toma los resolvers de su módulo y de lo
+  que este importa, y los módulos globales están en los imports de todos. Por eso `AppModule` ya no es
+  global: la configuración y la observabilidad viven en `GlobalesModule`, global y sin imports.
+- **Los escalares** (`Date`, `DateTime`) son las mismas clases en los dos módulos; cada servidor Apollo
+  tiene su instancia.
+
 ## Qué pasa con una consulta
 
 1. `X-Request-Id` se fija (el del cliente si es válido; si no, un UUID) y vuelve en la respuesta.
-2. helmet, CORS, **límite global por IP** (100/min) y cuerpo de hasta 100 kB.
+2. helmet, CORS, **límite global por IP y superficie** (100/min) y cuerpo de hasta 100 kB.
 3. Apollo parsea y valida: **profundidad máxima 8**, sin lotes, sin introspección en production.
-4. **Límite por operación raíz** y por IP (`searchFlights` 20/min, `seatMap` 60, `flightStatus` 60),
-   contando también los alias.
+4. **Límite por operación raíz**, por IP y por superficie (`searchFlights` 20/min, `seatMap` 60,
+   `flightStatus` 60), contando también los alias.
 5. Se crea el contexto de la petición: request id, huella, contador de llamadas y DataLoader.
 6. Los resolvers piden al core solo lo que la consulta selecciona. `FlightSegment.seatMap` es
    **perezoso**: si la consulta no lo pide, no hay llamada a `GetSeatMap`.
@@ -85,7 +119,8 @@ ni `fetch`. Para que cambiar de transporte sea invisible:
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Limitador propio (~50 líneas) y no `@nestjs/throttler`            | Hace falta contar por operación raíz (los alias son varias operaciones), todo o nada, y con el `Reloj` inyectable; el almacén del throttler usa `Date.now()`. Detalle en [`limitador.ts`](../src/limites/limitador.ts) |
 | El límite es por proceso, en memoria                              | Hoy hay una instancia (Render free). Con varias haría falta un almacén compartido                                                                                                                                      |
-| Schema-first                                                      | `schema.graphql` es el contrato: se revisa en el diff y `schema:breaking` lo compara con `main`                                                                                                                        |
+| Schema-first                                                      | `schema.graphql` y `schema.movil.graphql` son los contratos: se revisan en el diff y `schema:breaking` los compara con `main`                                                                                          |
+| Dos superficies en un proceso, no un BFF móvil aparte             | La app necesita su propio contrato, no su propio servicio: lo demás (core, errores, telemetría, protecciones) es igual y se comparte                                                                                   |
 | `/health` no mira el core                                         | Que el core duerma no debe reiniciar el BFF; `/health/ready` sí lo mira                                                                                                                                                |
 | Los enums obligatorios sin valor conocido son un error, no `null` | Un `null` en un campo `!` rompería a los clientes sin decir por qué; el error nombra el campo y queda en el log                                                                                                        |
 | Sin TLS hacia el gRPC del core                                    | Igual que el core (`createInsecure`): solo en red privada                                                                                                                                                              |

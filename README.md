@@ -43,7 +43,8 @@ NODE_ENV=development CORE_TRANSPORT=grpc CORE_GRPC_URL=localhost:50051 node dist
 NODE_ENV=development CORE_TRANSPORT=rest CORE_REST_URL=http://localhost:3000 node dist/main.js
 ```
 
-Escucha en <http://localhost:4000>: `POST /graphql`, `GET /health` y `GET /health/ready`. Con la
+Escucha en <http://localhost:4000>: `POST /graphql` (web), `POST /graphql/mobile` (app móvil, con su
+propio esquema: [docs/GRAPHQL-MOVIL.md](docs/GRAPHQL-MOVIL.md)), `GET /health` y `GET /health/ready`. Con la
 introspección encendida (por defecto fuera de `production`), `GET /graphql` en el navegador abre el
 landing. `npm run start:dev` recarga al guardar (con las mismas variables).
 
@@ -99,13 +100,14 @@ src/
   observabilidad/ copia tal cual del módulo de trazas y métricas del gateway (estándar de Quinde)
   telemetria/   middleware, spans de GraphQL y del core, métricas propias y logger JSON del BFF
   nucleo/       puerto NucleoVuelos, modelo, ErrorNucleo, Normalizador y los adaptadores grpc/ y rest/
-  graphql/      schema.graphql, resolvers, escalares, contexto, errores, plugins y protecciones
+  graphql/      schema.graphql (web), schema.movil.graphql y movil/ (app móvil), opciones-apollo
+                (las protecciones de las dos), resolvers, escalares, contexto, errores y plugins
   limites/      limitador de peticiones (ventana deslizante con Reloj)
   salud/        /health y /health/ready
 contracts/proto/flights/v1/flights.proto   copia del proto del core
 scripts/        proto-sync, proto-check, schema-breaking, smoke
 test/           pruebas, core falso (gRPC y REST) y fixtures
-docs/           ARQUITECTURA, GRAPHQL, DEPLOY, VERIFICACION-LOCAL, PLAN
+docs/           ARQUITECTURA, GRAPHQL, GRAPHQL-MOVIL, DEPLOY, VERIFICACION-LOCAL, PLAN
 ```
 
 ## Seguridad conocida

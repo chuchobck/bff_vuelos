@@ -4,6 +4,7 @@ import { marcarError } from '../observabilidad/trazas';
 import { ContextoGraphQL } from '../graphql/contexto';
 import { contarCamposRaiz } from '../graphql/plugin-limites';
 import { campoRaizSeguro, filtrarAtributosBff } from './atributos-bff';
+import { Superficie } from '../graphql/superficies';
 import { Observabilidad } from './observabilidad';
 import { observacionDe } from './observacion';
 
@@ -26,10 +27,15 @@ const TIPO_DE_ERROR: Readonly<Record<string, string>> = {
  * (límite de peticiones) o hay errores de validación.
  */
 export class PluginObservabilidad implements ApolloServerPlugin<BaseContext> {
-  constructor(private readonly obs: Observabilidad) {}
+  constructor(
+    private readonly obs: Observabilidad,
+    /** La superficie de este servidor Apollo: etiqueta `surface` de graphql_requests_total. */
+    private readonly superficie: Superficie,
+  ) {}
 
   async requestDidStart(): Promise<GraphQLRequestListener<BaseContext>> {
     const { trazas, bff } = this.obs;
+    const { superficie } = this;
     return {
       async didResolveOperation(contexto) {
         const { res } = contexto.contextValue as ContextoGraphQL;
@@ -65,6 +71,7 @@ export class PluginObservabilidad implements ApolloServerPlugin<BaseContext> {
           tipoDeError ??= typeof code === 'string' ? TIPO_DE_ERROR[code] : undefined;
         }
         bff.consulta(nucleo?.totalLlamadas ?? 0);
+        bff.peticion(superficie, errores.length > 0);
 
         const operacion = observacionDe(res)?.operacion;
         if (operacion) {
